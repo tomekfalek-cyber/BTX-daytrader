@@ -3,6 +3,7 @@
 // node backtest.mjs --market US dane.csv
 import { readFileSync } from 'node:fs';
 import { backtest, randomBaseline, summarize, percentileOf, parseCsv, sessionInfo } from './btx-core.mjs';
+import { validate, walkForward, verdict, perSetup, DEFAULT_CRITERIA } from './btx-validate.mjs';
 
 const args = process.argv.slice(2);
 const opt = { market: 'FX', runs: 300 }; const files = [];
@@ -17,6 +18,9 @@ for (let i = 0; i < args.length; i++) {
   else if (a === '--short') opt.allowShort = true;
   else if (a === '--noshort') opt.allowShort = false;
   else if (a === '--demo') opt.demo = true;
+  else if (a === '--validate') opt.validate = true;
+  else if (a === '--train') opt.trainDays = +args[++i];
+  else if (a === '--test') opt.testDays = +args[++i];
   else files.push(a);
 }
 
@@ -51,6 +55,30 @@ for (const s of sets) {
   all.push(...res.trades);
 }
 if (sets.length > 1) { console.log('\n== RAZEM'); console.table([summarize(all)]); }
+
+if (opt.validate) {
+  console.log('\n################ WALIDACJA (walk-forward, odporność, werdykt) ################');
+  const pooledOos = [], pooledWin = [];
+  for (const s of sets) {
+    const r = validate(s.bars, opt.market, opt, { trainDays: opt.trainDays || 60, testDays: opt.testDays || 20, runs: opt.runs || 200 });
+    console.log(`\n== ${s.name}: okna walk-forward (parametry dobrane tylko na treningu)`);
+    console.table(r.windows.map(({ tStart, tEnd, ...w }) => w));
+    console.log('Poza próbą (sklejone okna testowe):'); console.table([r.oos]);
+    if (r.setups.length) { console.log('Per setup poza próbą (wiarygodne = ≥30 transakcji):'); console.table(r.setups); }
+    console.log('Odporność:'); console.table({ 'bazowo': r.rob.base, 'koszty ×2': r.rob.koszty2x, 'bez top 5%': r.rob.bezTop5 });
+    console.table(r.verdict.checks);
+    console.log(r.verdict.pass ? `WERDYKT ${s.name}: kryteria spełnione na tym instrumencie` : `WERDYKT ${s.name}: BRAK UDOWODNIONEJ PRZEWAGI`);
+    pooledOos.push(...r.oosTrades); pooledWin.push(...r.windows);
+  }
+  if (sets.length > 1) {
+    const oos = summarize(pooledOos, opt.riskPct);
+    const v = verdict({ oos, windows: pooledWin, rob: { koszty2x: { n: 1, sredniaR: NaN }, bezTop5: { n: 1, sumaR: NaN } }, percentile: null }, DEFAULT_CRITERIA);
+    console.log(`\n== RAZEM poza próbą: ${oos.transakcje} transakcji, średnia R ${oos.sredniaR}, okien na plusie ${pooledWin.filter(w => w.testSredniaR > 0).length}/${pooledWin.filter(w => w.testN > 0).length}`);
+    console.log('Przewaga wymaga potwierdzenia na ≥ 3 niezależnych instrumentach i w ≥ 3 okresach. Brak takiego dowodu = nie handluj realnymi pieniędzmi.');
+  } else {
+    console.log('\nUwaga: jeden instrument to za mało. Powtórz na ≥ 3 instrumentach (podaj kilka plików CSV).');
+  }
+}
 console.log('\nUwaga: wynik jest wiarygodny dopiero na prawdziwych danych, przy dodatniej średniej R po kosztach');
 console.log('w co najmniej 3 niezależnych okresach (walk-forward). Sam percentyl testu losowego wejścia nie wystarcza:');
 console.log('na danych czysto losowych bywa ≥95 w ok. 1 z 4 serii. To nie jest rekomendacja inwestycyjna.');
