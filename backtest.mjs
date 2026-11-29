@@ -64,7 +64,7 @@ if (opt.validate) {
     console.log(`\n== ${s.name}: okna walk-forward (parametry dobrane tylko na treningu)`);
     console.table(r.windows.map(({ tStart, tEnd, ...w }) => w));
     console.log('Poza próbą (sklejone okna testowe):'); console.table([r.oos]);
-    if (r.setups.length) { console.log('Per setup poza próbą (wiarygodne = ≥30 transakcji):'); console.table(r.setups); }
+    if (r.setups.length) { console.log('Per setup poza próbą (wiarygodne = ≥30 transakcji):'); console.table(r.setups); console.log('BTX_OOS.applyRows(' + JSON.stringify(r.setups) + ')'); }
     console.log('Odporność:'); console.table({ 'bazowo': r.rob.base, 'koszty ×2': r.rob.koszty2x, 'bez top 5%': r.rob.bezTop5 });
     console.table(r.verdict.checks);
     console.log(r.verdict.pass ? `WERDYKT ${s.name}: kryteria spełnione na tym instrumencie` : `WERDYKT ${s.name}: BRAK UDOWODNIONEJ PRZEWAGI`);
@@ -76,9 +76,12 @@ if (opt.validate) {
     console.log(`\n== RAZEM poza próbą: ${oos.transakcje} transakcji, średnia R ${oos.sredniaR}, okien na plusie ${pooledWin.filter(w => w.testSredniaR > 0).length}/${pooledWin.filter(w => w.testN > 0).length}`);
     console.log('Przewaga wymaga potwierdzenia na ≥ 3 niezależnych instrumentach i w ≥ 3 okresach. Brak takiego dowodu = nie handluj realnymi pieniędzmi.');
   } else {
-    console.log('\nUwaga: jeden instrument to za mało. Powtórz na ≥ 3 instrumentach (podaj kilka plików CSV).');
+    console.log('OOS setupy: wklej w konsoli Pages BTX_OOS.applyRows([...]) — zobacz tabele setupow powyzej.');
+    console.log('Uwaga: jeden instrument to za malo. Powtorz na >= 3 instrumentach (podaj kilka plikow CSV).');
   }
+  // Po validate: wypisz JSON setupow z ostatniego instrumentu do OOS filtra
 }
+
 console.log('\nUwaga: wynik jest wiarygodny dopiero na prawdziwych danych, przy dodatniej średniej R po kosztach');
 console.log('w co najmniej 3 niezależnych okresach (walk-forward). Sam percentyl testu losowego wejścia nie wystarcza:');
 console.log('na danych czysto losowych bywa ≥95 w ok. 1 z 4 serii. To nie jest rekomendacja inwestycyjna.');

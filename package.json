@@ -10,7 +10,8 @@
     "backtest:demo": "node backtest.mjs --demo --market FX",
     "serve": "npx http-server -p 8080 .",
     "test:app": "node --test tests/app-smoke.test.mjs",
-    "validate:demo": "node backtest.mjs --demo --market FX --validate"
+    "validate:demo": "node backtest.mjs --demo --market FX --validate",
+    "validate": "node backtest.mjs --validate --market FX"
   },
   "devDependencies": {
     "jsdom": "^31.0.1"

@@ -119,3 +119,15 @@ node backtest.mjs --demo --market FX
 ```
 
 UI: karta **KOPIUJ NA XTB** (bridge ładuje core).
+
+
+## Przełamanie trendu „AI traci” — checklist
+
+1. **Prawdziwe dane 5m** → `npm run validate:demo` albo `node backtest.mjs --market FX --validate a.csv b.csv c.csv`
+2. **OOS filtr setupów** — panel na pulpicie; ujemne setupy OFF (`btx-oos-filter.js`)
+3. **Dziennik forward 4–8 tyg.** — `btx-forward-journal.js` (n, WR, suma R, XTB)
+4. **Risk XTB ≤0,5–1%** przy małym kapitale; paper CANON **0,35%**
+5. **Bez nowego AI** dopóki validate ≠ PASS
+6. **Raport tygodniowy** na pulpicie (`btx-weekly-report.js`)
+
+Werdykt validate: dopiero PASS na ≥3 instrumentach + forward ≥4 tyg. → rozważ większy size na XTB.
