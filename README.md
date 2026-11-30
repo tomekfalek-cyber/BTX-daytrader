@@ -131,3 +131,32 @@ UI: karta **KOPIUJ NA XTB** (bridge ładuje core).
 6. **Raport tygodniowy** na pulpicie (`btx-weekly-report.js`)
 
 Werdykt validate: dopiero PASS na ≥3 instrumentach + forward ≥4 tyg. → rozważ większy size na XTB.
+
+## Bramki: nic nie blokuje handlu na stałe
+
+Każda bramka jest jawna w logu, ma limit czasu albo reset i jest sprawdzana testem (`tests/blockers.test.mjs`).
+
+| Bramka | Zachowanie | Wygasa / reset |
+|---|---|---|
+| Kill-switch setupu (`pro-elite-pack.js`) | ≥8 transakcji w oknie 14 dni, WR < 35% i suma < 0 ⇒ setup wstrzymany | po 7 dniach wraca sam, statystyki liczone od nowa |
+| Streak guard (`btx-streak-guard.js`) | 3 straty z rzędu lub −3R ⇒ pauza do północy. Liczy od najnowszych transakcji, wynik ~0R (BE) jest neutralny | pauza nie odnawia się na tych samych transakcjach |
+| Limity dnia | 6 transakcji, 3 straty z rzędu; **ostatnie 2 sloty dnia tylko dla siły ≥ 4**, żeby słabe wejścia rano nie zjadały limitu przed najlepszymi okazjami | reset o północy czasu PL |
+| Próg siły sygnału | `BTX_CANON.minStrengthOpen` jest podłogą (nakładki mogą ją tylko podnieść). Wcześniej `strategy-pro` miał 2, a bramka grade 3, więc sygnały siły 2 przechodziły jedną bramkę i padały na drugiej | jedno źródło prawdy |
+| Filtr OOS (`btx-oos-filter.js`) | blokuje setupy z ujemnym OOS. **Setupy bez walidacji są dozwolone** (silnik przeglądarki ma inne nazwy niż `btx-core`). Tryb ostry: `BTX_OOS_STRICT=1`. Wczytanie wyniku: `BTX_OOS.applyJson(plik)` po `backtest.mjs --validate --json plik.json` | — |
+| Święta (`btx-holidays.js`) | NYSE, Xetra, GPW i FX: bez wejść, gdy rynek stoi | kalendarz liczony dla każdego roku |
+| Lejek (`btx-gate-funnel.js`) | panel „LEJEK 24h”: ile prób, ile otwarto, najczęstsze odmowy. **KONFLIKT BRAMEK**, gdy silny sygnał (≥4) jest odrzucony przez niejawną bramkę | — |
+
+Uwaga o kolejności: `strategy-pro.js` przez ok. 24 s po starcie przepisuje `openPos`, dlatego nakładki (OOS, streak, lejek, elite) dopinają się dopiero po tym czasie i same się odnawiają co kilka sekund.
+
+## Uczciwa ocena względem rozwiązań komercyjnych
+
+| Obszar | Stan | Czego kod nie zastąpi |
+|---|---|---|
+| Walidacja przewagi (walk-forward, odporność, werdykt) | jest | prawdziwe dane 5m z ≥ 6 miesięcy i ≥ 3 instrumentów |
+| Koszty, sesje, święta, brak pozycji na noc | jest | aktualne spready z xStation |
+| Ochrona kapitału (ryzyko, limity, kill-switch, streak) | jest | dyscyplina w realizacji |
+| Dziennik forward, raport tygodniowy, GO/NO-GO | jest | min. 8–12 tygodni własnego forward testu |
+| Egzekucja | ręczna (xStation) | licencjonowany dostęp API brokera |
+| Dowód skuteczności | brak | zaudytowany track record na prawdziwych transakcjach |
+
+Żaden bot nie gwarantuje zysku. „60% agentów AI traci” bierze się z braku przewagi po kosztach, a ten projekt ma narzędzia, by to sprawdzić zanim zaryzykujesz pieniądze (werdykt `--validate`, test losowego wejścia, forward test).

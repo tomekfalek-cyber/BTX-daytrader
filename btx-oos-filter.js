@@ -28,23 +28,37 @@
     return map;
   }
 
+  function strict() { try { return localStorage.getItem('BTX_OOS_STRICT') === '1'; } catch (e) { return false; } }
+  var warned = {};
   function isAllowed(setup, side) {
     var map = load();
     var keys = Object.keys(map);
     if (!keys.length) return true; // brak walidacji = nie blokuj (paper discovery)
     var k = (setup || 'unknown') + '/' + (side || 'LONG');
     if (map[k]) return !!map[k].allowed;
-    // jeśli jest jakakolwiek lista — nieznany setup ostrożnie blokuj
-    return false;
+    // Setup nieobjęty walidacją (np. nazwy z silnika przeglądarki ORB/HTF/VPVR/CORE vs sweep/vwap z btx-core):
+    // domyślnie NIE blokujemy (inaczej jedna lista z innego silnika wyłączyłaby cały handel). Tryb ostry: BTX_OOS_STRICT=1.
+    if (!warned[k] && global.log) { warned[k] = 1; global.log('OOS: setup ' + k + ' bez walidacji — ' + (strict() ? 'BLOKADA (tryb ostry)' : 'dozwolony (paper)'), 'i'); }
+    return !strict();
+  }
+
+  /** Wczytaj wynik `backtest.mjs --validate --json plik.json` (obiekt z polem setups albo sama tablica wierszy). */
+  function applyJson(text) {
+    var o = typeof text === 'string' ? JSON.parse(text) : text;
+    return applyRows(Array.isArray(o) ? o : (o.setups || []));
   }
 
   function gateSignal(g) {
     if (!g || (g.side !== 'LONG' && g.side !== 'SHORT')) return { ok: false, why: 'brak strony' };
     var setup = g.setup || g.why || (g._pro && g._pro.setup) || 'core';
-    // wyciągnij słowo kluczowe sweep/vwap jeśli w why
     var s = String(setup);
     if (/sweep/i.test(s)) s = 'sweep';
     else if (/vwap/i.test(s)) s = 'vwap';
+    else if (/ORB/.test(s)) s = 'orb';
+    else if (/RSI\(2\)|RSI2/i.test(s)) s = 'rsi2';
+    else if (/HTF/.test(s)) s = 'htf';
+    else if (/VPVR|POC/.test(s)) s = 'vpvr';
+    else s = 'core';
     if (!isAllowed(s, g.side)) return { ok: false, why: 'OOS filter: setup ' + s + '/' + g.side + ' wyłączony (ujemny/niepewny OOS)' };
     return { ok: true };
   }
@@ -71,13 +85,9 @@
     if (typeof global.openPos === 'function' && !global.openPos.__oos) {
       var prev = global.openPos;
       var wrapped = wrapFn(prev);
-      try {
-        Object.defineProperty(global, 'openPos', {
-          configurable: true, enumerable: true,
-          get: function () { return wrapped; },
-          set: function () {}
-        });
-      } catch (e) { global.openPos = wrapped; }
+      // zwykłe przypisanie (bez zamrażania gettera/settera): inne nakładki mogą dalej owijać openPos,
+      // a nasz interwał dopina filtr ponownie, gdyby został nadpisany
+      global.openPos = wrapped;
     }
   }
 
@@ -104,7 +114,7 @@
     el.textContent = 'OOS filtr setupów: ' + lines.join(' · ');
   }
 
-  global.BTX_OOS = { load: load, save: save, applyRows: applyRows, isAllowed: isAllowed, gateSignal: gateSignal, panel: panel };
+  global.BTX_OOS = { load: load, save: save, applyRows: applyRows, applyJson: applyJson, isAllowed: isAllowed, gateSignal: gateSignal, panel: panel };
 
   function boot() {
     patchOpen();

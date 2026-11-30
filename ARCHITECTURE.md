@@ -21,3 +21,14 @@ Nie zakładaj, że singleton jest jedyną ścieżką — sprawdź `String(window
 
 ## Zasada
 Nowe zachowanie dodawaj w `strategy-pro.js` (`gateCheck`) albo w CANON, a nie kolejną nakładką `openPos = function...`.
+
+## Kolejność nakładek na openPos (ważne)
+`strategy-pro.js` w pierwszych ~24 s po starcie (60 × 400 ms) **nadpisuje** `window.openPos` własną funkcją i nie zachowuje cudzych nakładek.
+Po tym czasie nakładki (`pro-elite-pack`, `btx-oos-filter`, `btx-streak-guard`, `btx-gate-funnel`) same się dopinają przez
+`setInterval` (przypisanie `global.openPos = wrapped`, bez zamrażania gettera/settera). Testy czekają 32 s na stabilizację.
+Nie używaj `Object.defineProperty(global, 'openPos', {set(){}})` — ignorowany setter blokuje wszystkie późniejsze nakładki.
+
+## Gate funnel
+`BTX_FUNNEL.summary(hours)` zwraca `{attempts, opened, strong, strongOpened, byReason, conflicts}`. `conflicts` to odmowy silnych sygnałów (≥4)
+przez bramki "meta" (filtr OOS, streak, niezgodność grade/siły). Odmowy wynikające z warunków rynkowych (reżim, RVOL, CHOP, koszty),
+sesji i limitów nie są konfliktem.
