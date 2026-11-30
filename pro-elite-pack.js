@@ -85,8 +85,17 @@
     return 'CORE';
   }
 
+  // Kill-switch setupu: okno 14 dni, wygasa po 7 dniach (wcześniej był wieczny i jeden zły tydzień wyłączał bota na stałe)
+  var KILL_TTL_MS = 7 * 86400000;
+  var STATS_WINDOW_MS = 14 * 86400000;
+
   function killedSet() {
-    return loadJSON(LS_KILL, {});
+    var k = loadJSON(LS_KILL, {}), now = Date.now(), changed = false;
+    Object.keys(k).forEach(function (key) {
+      if (!k[key] || !k[key].since || now - k[key].since > KILL_TTL_MS) { delete k[key]; changed = true; }
+    });
+    if (changed) saveJSON(LS_KILL, k);
+    return k;
   }
 
   function recordTradeClose(sym, pnl) {
@@ -95,20 +104,22 @@
     var last = ST.closed[0];
     if (!last) return;
     var key = last.setupKey || 'CORE';
+    var now = Date.now();
     var stats = loadJSON(LS_KEY, {});
-    if (!stats[key]) stats[key] = { n: 0, wins: 0, pnl: 0 };
-    stats[key].n += 1;
-    if ((last.pnl != null ? last.pnl : pnl) > 0) stats[key].wins += 1;
-    stats[key].pnl += (last.pnl != null ? last.pnl : (pnl || 0));
-    saveJSON(LS_KEY, stats);
-    // kill jesli >=8 tradeow i WR < 35% oraz pnl < 0
-    var s = stats[key];
-    if (s.n >= 8 && (s.wins / s.n) < 0.35 && s.pnl < 0) {
-      var k = killedSet();
-      k[key] = { since: Date.now(), wr: s.wins / s.n, pnl: s.pnl, n: s.n };
+    var s = stats[key] && Array.isArray(stats[key].recent) ? stats[key] : { recent: [] };
+    s.recent.push({ t: now, pnl: (last.pnl != null ? last.pnl : (pnl || 0)) });
+    s.recent = s.recent.filter(function (x) { return now - x.t <= STATS_WINDOW_MS; }).slice(-40);
+    stats[key] = s;
+    var n = s.recent.length, wins = s.recent.filter(function (x) { return x.pnl > 0; }).length;
+    var sum = s.recent.reduce(function (a, x) { return a + x.pnl; }, 0);
+    var k = killedSet();
+    if (!k[key] && n >= 8 && (wins / n) < 0.35 && sum < 0) {
+      k[key] = { since: now, wr: wins / n, pnl: sum, n: n };
       saveJSON(LS_KILL, k);
-      log('KILL-SWITCH setup ' + key + ' (WR ' + Math.round(100 * s.wins / s.n) + '%, n=' + s.n + ') — tylko alert, bez auto-OPEN', 'r');
+      s.recent = []; // po wygaśnięciu kill-switcha liczymy od nowa, nie na starych transakcjach
+      log('KILL-SWITCH setup ' + key + ' (WR ' + Math.round(100 * wins / n) + '%, n=' + n + ', 14 dni) — wstrzymany na 7 dni, potem wraca automatycznie', 'r');
     }
+    saveJSON(LS_KEY, stats);
   }
 
   function isKilled(g) {
@@ -329,7 +340,9 @@
     canAutoOpen: canAutoOpen,
     sessionBias: sessionBias,
     gradeOf: gradeOf,
-    killedSet: killedSet
+    killedSet: killedSet,
+    recordTradeClose: recordTradeClose,
+    isKilled: isKilled
   };
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', function () { setTimeout(boot, 900); });

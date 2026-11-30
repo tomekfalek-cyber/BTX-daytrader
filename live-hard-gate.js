@@ -40,7 +40,9 @@
         if (g.side === 'LONG' || g.side === 'SHORT') {
           // paper / seria — nie kasuj sygnalu, tylko oznacz
           g.why = (g.why || '') + (g.why ? ' · ' : '') + (anyLive() ? 'seria (brak LIVE tego symbolu)' : 'paper/seria');
-          if ((g.strength || 0) > 2) g.strength = 2; // ostrozniej bez LIVE
+          // Wcześniej: obcinanie siły do 2 — przy progu wejścia 3 (CANON/elite) żaden sygnał bez LIVE nie mógł się otworzyć (ciche zablokowanie).
+          // Teraz: sygnał zachowuje siłę, a strategy-pro.gateCheck wymaga o 1 więcej (jawnie: "brak LIVE: wymagana sila N").
+          g.paperOnly = true;
         }
       } else {
         g.liveOk = true;

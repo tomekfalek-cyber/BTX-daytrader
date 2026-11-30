@@ -15,7 +15,7 @@
   var PRO = {
     riskPct: 0.35, maxPos: 2, dailyLossPct: 1.25, maxConsecLoss: 3, maxDayTrades: 6,
     atrSlMult: 1.2, tpR: 2.0, beR: 1.0, partialR: 1.0, partialFrac: 0.5,
-    minStrengthOpen: 3, coolBars: 1, minHoldBars: 4, requireTrend: false, newsPadMin: 10,
+    minStrengthOpen: 3, reserveSlots: 2, coolBars: 1, minHoldBars: 4, requireTrend: false, newsPadMin: 10,
     scoreMin: 3, minNetRR: 1.1, orBars: 6, timeStopBars: 24, closeBufferMin: 15, flatBeforeCloseMin: 12,
     // Warunki daytradingowe (precyzja > liczba transakcji)
     allowShort: true,       // shorty wlaczone (paper). Krotka sprzedaz = CFD: koszt bez konwersji walut, pozycje tylko intraday
@@ -80,6 +80,8 @@
   function inSession(mkt, d) {
     var ts = toTs(d);
     if (!weekday(ts)) return false;
+    // święta giełdowe (btx-holidays.js): rynek stoi, dane nieaktualne — nie otwieraj pozycji
+    try { if (global.BTX_HOLIDAYS && global.BTX_HOLIDAYS.isHoliday(mkt, ts)) return false; } catch (eH) {}
     var s = PRO.sessions[mkt] || PRO.sessions.US, t = utcMin(ts);
     return t >= s.open && t < s.close;
   }
@@ -462,7 +464,9 @@
     }
     // bez wymogu: wystarczy seria z cena
     if (!requireLive && !(g.price > 0)) return { ok: false, reason: 'brak ceny' };
-    if ((g.strength || 0) < PRO.minStrengthOpen) return { ok: false, reason: 'sygnal za slaby' };
+    var minStr = Math.max(PRO.minStrengthOpen || 0, (global.BTX_CANON && +global.BTX_CANON.minStrengthOpen) || 0);
+    if (g.paperOnly) minStr += 1; // brak LIVE tego symbolu: ostrożniej, ale nie zakazuj (jawnie w powodzie)
+    if ((g.strength || 0) < minStr) return { ok: false, reason: (g.paperOnly ? 'brak LIVE: wymagana sila ' : 'sygnal za slaby (sila ' + (g.strength || 0) + ' < ') + minStr + (g.paperOnly ? '' : ')') };
     // Scoring rdzenia: wymagany przy strictCore; gdy _pro jest — zawsze sprawdzaj score strony
     if (g._pro) {
       var pr = g._pro;
@@ -476,6 +480,10 @@
     if (ST.pos && ST.pos[g.sym]) return { ok: false, reason: 'pozycja juz otwarta' };
     if (Object.keys(ST.pos || {}).length >= PRO.maxPos) return { ok: false, reason: 'limit pozycji (' + PRO.maxPos + ')' };
     if ((ST.dayTrades || 0) >= PRO.maxDayTrades) return { ok: false, reason: 'limit transakcji dnia (' + PRO.maxDayTrades + ')' };
+    var reserve = PRO.reserveSlots != null ? PRO.reserveSlots : 2;
+    if (reserve > 0 && (ST.dayTrades || 0) >= PRO.maxDayTrades - reserve && (g.strength || 0) < 4) {
+      return { ok: false, reason: 'rezerwa ostatnich ' + reserve + ' slotow dnia dla sily >= 4' };
+    }
     if ((ST.consecLoss || 0) >= PRO.maxConsecLoss) return { ok: false, reason: 'seria ' + PRO.maxConsecLoss + ' strat' };
     if (ST.cool && ST.cool[g.sym] > 0) return { ok: false, reason: 'cooldown ' + ST.cool[g.sym] + ' swiec' };
     var grp = corrGroup(m);

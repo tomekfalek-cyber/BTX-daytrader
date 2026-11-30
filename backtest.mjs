@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // node backtest.mjs --market FX --demo
 // node backtest.mjs --market US dane.csv
-import { readFileSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
 import { backtest, randomBaseline, summarize, percentileOf, parseCsv, sessionInfo } from './btx-core.mjs';
 import { validate, walkForward, verdict, perSetup, DEFAULT_CRITERIA } from './btx-validate.mjs';
 
@@ -19,6 +19,7 @@ for (let i = 0; i < args.length; i++) {
   else if (a === '--noshort') opt.allowShort = false;
   else if (a === '--demo') opt.demo = true;
   else if (a === '--validate') opt.validate = true;
+  else if (a === '--json') opt.json = args[++i];
   else if (a === '--train') opt.trainDays = +args[++i];
   else if (a === '--test') opt.testDays = +args[++i];
   else files.push(a);
@@ -69,6 +70,11 @@ if (opt.validate) {
     console.table(r.verdict.checks);
     console.log(r.verdict.pass ? `WERDYKT ${s.name}: kryteria spełnione na tym instrumencie` : `WERDYKT ${s.name}: BRAK UDOWODNIONEJ PRZEWAGI`);
     pooledOos.push(...r.oosTrades); pooledWin.push(...r.windows);
+  }
+  if (opt.json) {
+    const rows = perSetup(pooledOos);
+    writeFileSync(opt.json, JSON.stringify({ generated: new Date().toISOString(), market: opt.market, setups: rows }, null, 2));
+    console.log(`\nZapisano wyniki per setup do ${opt.json} — wczytaj w aplikacji: BTX_OOS.applyJson(<zawartość pliku>)`);
   }
   if (sets.length > 1) {
     const oos = summarize(pooledOos, opt.riskPct);
