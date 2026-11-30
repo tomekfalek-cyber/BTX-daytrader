@@ -12,6 +12,7 @@
     } catch (e) {}
   }
   inject('price-guard.js?v=2');
+  inject('live-day-reset.js?v=1');
   inject('btx-discipline-loader.js?v=all2');
   inject('live-eu-listing-fix.js?v=3');
   inject('btx-unify.js?v=2');
