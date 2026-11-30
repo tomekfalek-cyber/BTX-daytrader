@@ -30,4 +30,5 @@ Nie używaj `Object.defineProperty(global, 'openPos', {set(){}})` — ignorowany
 
 ## Gate funnel
 `BTX_FUNNEL.summary(hours)` zwraca `{attempts, opened, strong, strongOpened, byReason, conflicts}`. `conflicts` to odmowy silnych sygnałów (≥4)
-przez bramki spoza listy uprawnionych (limity, sesja, koszty, cooldown, korelacja, kill-switch jawny w logu).
+przez bramki "meta" (filtr OOS, streak, niezgodność grade/siły). Odmowy wynikające z warunków rynkowych (reżim, RVOL, CHOP, koszty),
+sesji i limitów nie są konfliktem.

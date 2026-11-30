@@ -1,15 +1,17 @@
 /**
  * Lejek bramek i detektor konfliktów: odpowiada na "dlaczego bot nie handluje mimo wysokiego score".
  * Owija openPos (zwykłe przypisanie, ponawiane co 8 s), zapisuje każdą próbę otwarcia z siłą sygnału i powodem odmowy.
- * Odmowy "uprawnione" (limity, sesja, koszty, cooldown, korelacja) są oczekiwane; odmowy z innych bramek
- * (kill-switch, filtr OOS, grade, bias, seria strat) przy SILNYM sygnale (>=4) są raportowane jako KONFLIKT.
+ * Odmowy warunkowe rynkowo (reżim, RVOL, koszty, sesja, limity) są oczekiwane. Odmowy z bramek "meta"
+ * (filtr OOS, streak, niezgodność grade/siły) przy SILNYM sygnale (>=4) są raportowane jako KONFLIKT.
  */
 (function (global) {
   'use strict';
   if (global.__BTX_FUNNEL__) return;
   global.__BTX_FUNNEL__ = true;
   var rows = []; // {t, sym, strength, opened, reason}
-  var LEGIT = /limit pozycji|limit transakcji|max pozycji|poza sesj|okno tylko|cooldown|korelacj|koszty zjadaj|za malo wolnych|pozycja juz otwarta|blokada news|veto|rezerwa ostatnich|limit straty dnia|blokada dnia|sygnal za slaby|rdzen: score|w kill-switch|brak LIVE|koszt za duzy/i;   // kill-switch jest jawny w logu i wygasa po 7 dniach
+  // KONFLIKT = silny sygnał (>=4) odrzucony przez bramkę "meta" (stan/niezgodność progów), a nie przez warunki rynkowe lub limity
+  // (reżim, RVOL, CHOP, koszty, sesja, limity pozycji/dnia, brak LIVE, kill-switch jawny w logu i wygasający).
+  var META = /OOS|STREAK|grade|za slabo na auto/i;
 
   function reasonFor(sym, logBefore) {
     var ST = global.ST || {}, L = ST.log || [];
@@ -50,7 +52,7 @@
       if (r.opened) return;
       var k = r.reason.replace(/[0-9]+(\.[0-9]+)?/g, '#');
       byReason[k] = (byReason[k] || 0) + 1;
-      if (r.strength >= 4 && !LEGIT.test(r.reason)) conflicts[k] = (conflicts[k] || 0) + 1;
+      if (r.strength >= 4 && META.test(r.reason)) conflicts[k] = (conflicts[k] || 0) + 1;
     });
     return { attempts: n, opened: opened, strong: strong, strongOpened: strongOpened, byReason: byReason, conflicts: conflicts };
   }
