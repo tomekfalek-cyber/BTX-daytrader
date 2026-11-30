@@ -11,7 +11,8 @@
       (document.head || document.documentElement).appendChild(s);
     } catch (e) {}
   }
+  inject('price-guard.js?v=2');
   inject('btx-discipline-loader.js?v=all2');
-  inject('live-eu-listing-fix.js?v=2');
-  inject('btx-unify.js?v=1');
+  inject('live-eu-listing-fix.js?v=3');
+  inject('btx-unify.js?v=2');
 })(typeof window !== 'undefined' ? window : globalThis);
