@@ -11,7 +11,7 @@
 
   if (global.BTX_LIVE) return;
 
-  var FRESH_MS = 5 * 60 * 1000; // daytrade: max 5 min od pobrania
+  var FRESH_MS = 5 * 60 * 1000;
   var BAR_MAX_AGE_MS = 8 * 60 * 1000;
   var MIN_GAP_MS = 8600;
   var PER_MIN = 7;
@@ -19,24 +19,40 @@
   var BUDGET_LS = 'btx_live_budget';
   var KEY_LS = 'btx_twelve_key';
 
-  // mic_code = ISO 10383 (najpewniejsze). exchange=Euronext bywa mapowane na zly listing (ADR/USD ~700–800 zamiast XAMS EUR ~1225).
+  // mic_code = ISO 10383. US: NASDAQ; EU: XAMS/XETR (nie Euronext — zly listing ADR).
   var TD_MAP = {
-    'ANT': { symbol: 'ANT' },
-    'NVDA': { symbol: 'NVDA' },
-    'TSLA': { symbol: 'TSLA' },
-    'META': { symbol: 'META' },
-    'AAPL': { symbol: 'AAPL' },
-    'QQQ': { symbol: 'QQQ' },
-    'SPY': { symbol: 'SPY' },
-    'EURUSD': { symbol: 'EUR/USD' },
-    'GBPUSD': { symbol: 'GBP/USD' },
-    'USDJPY': { symbol: 'USD/JPY' },
-    'AUDUSD': { symbol: 'AUD/USD' },
-    'XAUUSD': { symbol: 'XAU/USD' },
+    'ANT': { symbol: 'ANT', exchange: 'NASDAQ', expectCcy: 'USD' },
+    'NVDA': { symbol: 'NVDA', exchange: 'NASDAQ', expectCcy: 'USD' },
+    'TSLA': { symbol: 'TSLA', exchange: 'NASDAQ', expectCcy: 'USD' },
+    'META': { symbol: 'META', exchange: 'NASDAQ', expectCcy: 'USD' },
+    'AAPL': { symbol: 'AAPL', exchange: 'NASDAQ', expectCcy: 'USD' },
+    'QQQ': { symbol: 'QQQ', exchange: 'NASDAQ', expectCcy: 'USD' },
+    'SPY': { symbol: 'SPY', exchange: 'NYSE', expectCcy: 'USD' },
+    'EURUSD': { symbol: 'EUR/USD', expectCcy: 'USD' },
+    'GBPUSD': { symbol: 'GBP/USD', expectCcy: 'USD' },
+    'USDJPY': { symbol: 'USD/JPY', expectCcy: 'JPY' },
+    'AUDUSD': { symbol: 'AUD/USD', expectCcy: 'USD' },
+    'XAUUSD': { symbol: 'XAU/USD', expectCcy: 'USD' },
     'SIE.DE': { symbol: 'SIE', mic: 'XETR', exchange: 'XETR', expectCcy: 'EUR' },
     'SAP': { symbol: 'SAP', mic: 'XETR', exchange: 'XETR', expectCcy: 'EUR' },
     'ASML': { symbol: 'ASML', mic: 'XAMS', exchange: 'XAMS', expectCcy: 'EUR' }
   };
+
+  function resolveTd(sym) {
+    var p = Object.assign({}, TD_MAP[sym] || { symbol: sym });
+    try {
+      var list = (global.BTX_SYMBOLS && global.BTX_SYMBOLS.list) || global.SYMBOLS || [];
+      for (var i = 0; i < list.length; i++) {
+        if (list[i].s === sym) {
+          if (list[i].tdMic) p = Object.assign({}, p, { mic: list[i].tdMic, symbol: list[i].td || p.symbol });
+          if (list[i].td) p.symbol = list[i].td;
+          if (list[i].ccy) p.expectCcy = list[i].ccy;
+          break;
+        }
+      }
+    } catch (e) {}
+    return p;
+  }
 
   function tdParams(p) {
     var q = '';
@@ -137,7 +153,7 @@
       if (now() - cur.fetchedAt < 45000 || (m0 && !sessionOpen(m0.mkt))) return (global.ST && global.ST.series && global.ST.series[sym]) || [];
     }
     checkLimits();
-    var p = TD_MAP[sym] || { symbol: sym };
+    var p = resolveTd(sym);
     var url = 'https://api.twelvedata.com/time_series?symbol=' + encodeURIComponent(p.symbol) +
       tdParams(p) +
       '&interval=5min&outputsize=400&timezone=UTC&apikey=' + encodeURIComponent(key);
@@ -201,9 +217,7 @@
         reqTimes.push(now()); lastReq = now(); bumpBudget();
         var qj = await (await fetch(qUrl)).json();
         if (qj && qj.status !== 'error') {
-          if (p.expectCcy && qj.currency && String(qj.currency).toUpperCase() !== String(p.expectCcy).toUpperCase()) {
-            // quote z zlego listingu — zostaw bar close
-          } else {
+          if (!(p.expectCcy && qj.currency && String(qj.currency).toUpperCase() !== String(p.expectCcy).toUpperCase())) {
             var qp = +(qj.close || qj.price || qj.last || 0);
             if (!(qp > 0) && qj.bid && qj.ask) qp = (+qj.bid + +qj.ask) / 2;
             if (qp > 0 && !(p.expectCcy === 'EUR' && qp < 400 && /ASML|SAP|SIE/.test(sym))) {
@@ -229,7 +243,7 @@
     var key = getKey();
     if (!key) throw new Error('Brak klucza Twelve Data (Ustawienia)');
     checkLimits();
-    var p = TD_MAP[sym] || { symbol: sym };
+    var p = resolveTd(sym);
     var url = 'https://api.twelvedata.com/time_series?symbol=' + encodeURIComponent(p.symbol) +
       tdParams(p) +
       '&interval=5min&outputsize=' + (size || 5000) + '&timezone=UTC&apikey=' + encodeURIComponent(key);
@@ -282,10 +296,7 @@
   }
 
   var wraps = 0;
-  function installGuards() {
-    wraps++;
-    // noop placeholder for compatibility
-  }
+  function installGuards() { wraps++; }
 
   async function tick() {
     if (busy || document.hidden) return;
@@ -351,7 +362,7 @@
       if (s.ok) { okN++; oldest = Math.max(oldest, now() - inf.fetchedAt); }
       var open = sessionOpen(m.mkt);
       rows += '<tr><td style="padding:1px 8px 1px 0">' + m.s + '</td><td style="padding:1px 8px;text-align:right">' +
-        (inf.price ? inf.price.toFixed(inf.price < 10 ? 4 : 2) : '\u2014') + '</td><td style="padding:1px 8px">' + ago(inf.fetchedAt) +
+        (inf.price ? inf.price.toFixed(inf.price < 10 ? 4 : 2) + (inf.ccy ? ' ' + inf.ccy : '') : '\u2014') + '</td><td style="padding:1px 8px">' + ago(inf.fetchedAt) +
         '</td><td style="padding:1px 0;color:' + (s.ok ? '#34d399' : (open ? '#f87171' : '#94a3b8')) + '">' +
         (s.ok ? 'LIVE' : (open ? 'BRAK: ' : 'rynek zamkniety \u2014 ') + s.why) + '</td></tr>';
     });
@@ -363,7 +374,7 @@
       'CENY LIVE ' + okN + '/' + list.length + (okN ? ' \u00b7 najstarsza ' + Math.round(oldest / 60000) + ' min' : '') + ' \u00b7 API ' + b.n + '/' + DAY_LIMIT;
     if (panel.style.display !== 'none') {
       panel.innerHTML = '<table style="border-collapse:collapse">' + rows + '</table>' +
-        '<div style="margin-top:6px;color:#94a3b8">Twelve ≠ XTB CFD (inny feed, spread, czasem opoznienie). Symbol bez swiezej ceny = WAIT. Odswiezanie: quote + swiece 5m. ASML = XAMS EUR.</div>';
+        '<div style="margin-top:6px;color:#94a3b8">Twelve != XTB CFD (spread/feed). ASML=XAMS EUR, US=NASDAQ. Symbol bez swiezej ceny = WAIT.</div>';
     }
   }
 
