@@ -1,11 +1,16 @@
-/** BTX final polish + discipline loader */
+/** BTX final polish + loaders */
 (function (global) {
   'use strict';
   if (global.__BTX_FINAL_POLISH__) return;
   global.__BTX_FINAL_POLISH__ = true;
-  try {
-    var s = document.createElement('script');
-    s.src = 'btx-discipline-loader.js?v=all2';
-    (document.head || document.documentElement).appendChild(s);
-  } catch (e) {}
+  function inject(src) {
+    try {
+      if (document.querySelector('script[src*="' + src.split('?')[0] + '"]')) return;
+      var s = document.createElement('script');
+      s.src = src;
+      (document.head || document.documentElement).appendChild(s);
+    } catch (e) {}
+  }
+  inject('btx-discipline-loader.js?v=all2');
+  inject('live-eu-listing-fix.js?v=1');
 })(typeof window !== 'undefined' ? window : globalThis);
