@@ -12,5 +12,6 @@
     } catch (e) {}
   }
   inject('btx-discipline-loader.js?v=all2');
-  inject('live-eu-listing-fix.js?v=1');
+  inject('live-eu-listing-fix.js?v=2');
+  inject('btx-unify.js?v=1');
 })(typeof window !== 'undefined' ? window : globalThis);
