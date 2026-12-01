@@ -11,32 +11,57 @@
 
   if (global.BTX_LIVE) return;
 
-  var FRESH_MS = 45 * 60 * 1000;
-  var BAR_MAX_AGE_MS = 30 * 60 * 1000;
+  var FRESH_MS = 5 * 60 * 1000;
+  var BAR_MAX_AGE_MS = 8 * 60 * 1000;
   var MIN_GAP_MS = 8600;
   var PER_MIN = 7;
   var DAY_LIMIT = 780;
   var BUDGET_LS = 'btx_live_budget';
   var KEY_LS = 'btx_twelve_key';
 
+  // mic_code = ISO 10383. US: NASDAQ; EU: XAMS/XETR (nie Euronext — zly listing ADR).
   var TD_MAP = {
-    'ANT': { symbol: 'ANT' },
-    'NVDA': { symbol: 'NVDA' },
-    'TSLA': { symbol: 'TSLA' },
-    'META': { symbol: 'META' },
-    'AAPL': { symbol: 'AAPL' },
-    'QQQ': { symbol: 'QQQ' },
-    'SPY': { symbol: 'SPY' },
-    'EURUSD': { symbol: 'EUR/USD' },
-    'GBPUSD': { symbol: 'GBP/USD' },
-    'USDJPY': { symbol: 'USD/JPY' },
-    'AUDUSD': { symbol: 'AUD/USD' },
-    'XAUUSD': { symbol: 'XAU/USD' },
-    'SIE.DE': { symbol: 'SIE', exchange: 'XETR' },
-    'SAP': { symbol: 'SAP', exchange: 'XETR' },
-    'ASML': { symbol: 'ASML', exchange: 'Euronext' }
+    'ANT': { symbol: 'ANT', exchange: 'NASDAQ', expectCcy: 'USD' },
+    'NVDA': { symbol: 'NVDA', exchange: 'NASDAQ', expectCcy: 'USD' },
+    'TSLA': { symbol: 'TSLA', exchange: 'NASDAQ', expectCcy: 'USD' },
+    'META': { symbol: 'META', exchange: 'NASDAQ', expectCcy: 'USD' },
+    'AAPL': { symbol: 'AAPL', exchange: 'NASDAQ', expectCcy: 'USD' },
+    'QQQ': { symbol: 'QQQ', exchange: 'NASDAQ', expectCcy: 'USD' },
+    'SPY': { symbol: 'SPY', exchange: 'NYSE', expectCcy: 'USD' },
+    'EURUSD': { symbol: 'EUR/USD', expectCcy: 'USD' },
+    'GBPUSD': { symbol: 'GBP/USD', expectCcy: 'USD' },
+    'USDJPY': { symbol: 'USD/JPY', expectCcy: 'JPY' },
+    'AUDUSD': { symbol: 'AUD/USD', expectCcy: 'USD' },
+    'XAUUSD': { symbol: 'XAU/USD', expectCcy: 'USD' },
+    'SIE.DE': { symbol: 'SIE', mic: 'XETR', exchange: 'XETR', expectCcy: 'EUR' },
+    'SAP': { symbol: 'SAP', mic: 'XETR', exchange: 'XETR', expectCcy: 'EUR' },
+    'ASML': { symbol: 'ASML', mic: 'XAMS', exchange: 'XAMS', expectCcy: 'EUR' }
   };
-  var REFRESH_MIN = { US: 5, EU: 5, FX: 5 };   // 12 symboli: US 6.5h + EU 8.5h + FX 13h przy 10 min = ~620 zapytan/dzien (przy 5 min ~1240 > limit 780)   // daytrading: swieca 5 min = odswiezenie co 5 min (4 pary x 13 h x 12 = ~620 zapytan/dzien < 780)
+
+  function resolveTd(sym) {
+    var p = Object.assign({}, TD_MAP[sym] || { symbol: sym });
+    try {
+      var list = (global.BTX_SYMBOLS && global.BTX_SYMBOLS.list) || global.SYMBOLS || [];
+      for (var i = 0; i < list.length; i++) {
+        if (list[i].s === sym) {
+          if (list[i].tdMic) p = Object.assign({}, p, { mic: list[i].tdMic, symbol: list[i].td || p.symbol });
+          if (list[i].td) p.symbol = list[i].td;
+          if (list[i].ccy) p.expectCcy = list[i].ccy;
+          break;
+        }
+      }
+    } catch (e) {}
+    return p;
+  }
+
+  function tdParams(p) {
+    var q = '';
+    if (p.mic) q += '&mic_code=' + encodeURIComponent(p.mic);
+    else if (p.exchange) q += '&exchange=' + encodeURIComponent(p.exchange);
+    return q;
+  }
+
+  var REFRESH_MIN = { US: 5, EU: 5, FX: 5 };
 
   var info = {};
   var reqTimes = [];
@@ -125,12 +150,12 @@
     var cur = info[sym];
     if (cur && cur.ok && cur.fetchedAt) {
       var m0 = symMeta(sym);
-      if (now() - cur.fetchedAt < 150000 || (m0 && !sessionOpen(m0.mkt))) return (global.ST && global.ST.series && global.ST.series[sym]) || [];
+      if (now() - cur.fetchedAt < 45000 || (m0 && !sessionOpen(m0.mkt))) return (global.ST && global.ST.series && global.ST.series[sym]) || [];
     }
     checkLimits();
-    var p = TD_MAP[sym] || { symbol: sym };
+    var p = resolveTd(sym);
     var url = 'https://api.twelvedata.com/time_series?symbol=' + encodeURIComponent(p.symbol) +
-      (p.exchange ? '&exchange=' + encodeURIComponent(p.exchange) : '') +
+      tdParams(p) +
       '&interval=5min&outputsize=400&timezone=UTC&apikey=' + encodeURIComponent(key);
     reqTimes.push(now());
     lastReq = now();
@@ -152,6 +177,12 @@
       slog('Twelve [' + sym + ']: ' + msg, 'r');
       throw new Error('Twelve [' + sym + ']: ' + msg);
     }
+    if (p.expectCcy && j.meta && j.meta.currency && String(j.meta.currency).toUpperCase() !== String(p.expectCcy).toUpperCase()) {
+      var ccyMsg = 'zly listing: currency=' + j.meta.currency + ' (oczekiwano ' + p.expectCcy + ', mic=' + (p.mic || p.exchange || '?') + ')';
+      info[sym] = Object.assign(info[sym] || {}, { ok: false, err: ccyMsg, errAt: now(), permanent: false });
+      slog('Twelve [' + sym + ']: ' + ccyMsg, 'r');
+      throw new Error('Twelve [' + sym + ']: ' + ccyMsg);
+    }
     var bars = [];
     for (var i = j.values.length - 1; i >= 0; i--) {
       var v = j.values[i];
@@ -162,6 +193,12 @@
       info[sym] = Object.assign(info[sym] || {}, { ok: false, err: 'za malo swiec (' + bars.length + ')', errAt: now() });
       throw new Error('Twelve [' + sym + ']: za malo swiec');
     }
+    if (p.expectCcy === 'EUR' && bars[bars.length - 1].c > 0 && bars[bars.length - 1].c < 400 && /ASML|SAP|SIE/.test(sym)) {
+      var lowMsg = 'podejrzana cena ' + bars[bars.length - 1].c + ' (zly listing? oczekiwano XAMS/XETR EUR)';
+      info[sym] = Object.assign(info[sym] || {}, { ok: false, err: lowMsg, errAt: now(), permanent: false });
+      slog('Twelve [' + sym + ']: ' + lowMsg, 'r');
+      throw new Error('Twelve [' + sym + ']: ' + lowMsg);
+    }
     var ST = global.ST;
     if (ST) {
       ST.series = ST.series || {};
@@ -170,7 +207,35 @@
       ST.liveSource[sym] = now();
     }
     var last = bars[bars.length - 1];
-    info[sym] = { ok: true, price: last.c, barT: last.t, fetchedAt: now(), err: '' };
+    var displayPx = last.c;
+    var quoteSrc = 'bar5m';
+    try {
+      if (budget().n < DAY_LIMIT - 2 && now() >= cooldownUntil) {
+        var qUrl = 'https://api.twelvedata.com/quote?symbol=' + encodeURIComponent(p.symbol) +
+          tdParams(p) +
+          '&apikey=' + encodeURIComponent(key);
+        reqTimes.push(now()); lastReq = now(); bumpBudget();
+        var qj = await (await fetch(qUrl)).json();
+        if (qj && qj.status !== 'error') {
+          if (!(p.expectCcy && qj.currency && String(qj.currency).toUpperCase() !== String(p.expectCcy).toUpperCase())) {
+            var qp = +(qj.close || qj.price || qj.last || 0);
+            if (!(qp > 0) && qj.bid && qj.ask) qp = (+qj.bid + +qj.ask) / 2;
+            if (qp > 0 && !(p.expectCcy === 'EUR' && qp < 400 && /ASML|SAP|SIE/.test(sym))) {
+              displayPx = qp; quoteSrc = 'quote';
+            }
+          }
+        } else if (qj && (qj.code === 429 || /per minute|credits/i.test(qj.message || ''))) {
+          cooldownUntil = now() + 65000;
+        }
+      }
+    } catch (eQ) {}
+    info[sym] = { ok: true, price: displayPx, barC: last.c, barT: last.t, fetchedAt: now(), err: '', src: quoteSrc, ccy: (j.meta && j.meta.currency) || p.expectCcy || '' };
+    if (ST) {
+      ST.lastLiveTs = now();
+      try {
+        if (ST.pos && ST.pos[sym]) ST.pos[sym].cp = displayPx;
+      } catch (eP) {}
+    }
     return bars;
   }
 
@@ -178,9 +243,9 @@
     var key = getKey();
     if (!key) throw new Error('Brak klucza Twelve Data (Ustawienia)');
     checkLimits();
-    var p = TD_MAP[sym] || { symbol: sym };
+    var p = resolveTd(sym);
     var url = 'https://api.twelvedata.com/time_series?symbol=' + encodeURIComponent(p.symbol) +
-      (p.exchange ? '&exchange=' + encodeURIComponent(p.exchange) : '') +
+      tdParams(p) +
       '&interval=5min&outputsize=' + (size || 5000) + '&timezone=UTC&apikey=' + encodeURIComponent(key);
     reqTimes.push(now()); lastReq = now(); bumpBudget();
     var j = await (await fetch(url)).json();
@@ -218,80 +283,46 @@
       if (inf && inf.permanent && t - inf.errAt < 6 * 3600000) continue;
       if (inf && !inf.ok && inf.errAt && t - inf.errAt < 60000) continue;
       if (!sessionOpen(m.mkt) && inf && inf.ok) continue;
-      // poza oknem handlu strategii (FX 08:00-21:00 PL) nie wydajemy budzetu API (wczesniej: FX 01:00-23:00 -> budzet konczyl sie przed sesja USA)
       try { var C0 = global.BTX_STRATEGY_CORE; if (C0 && inf && inf.ok && !C0.inSession(m.mkt || 'FX', t)) continue; } catch (e0) {}
       var age = inf && inf.fetchedAt ? t - inf.fetchedAt : Infinity;
-      if (age < refreshMs(m)) continue;
-      var score = age === Infinity ? 1e12 : age;
-      if (score > bestScore) { best = m; bestScore = score; }
+      var needFast = false;
+      try {
+        if (global.ST && global.ST.pos && global.ST.pos[m.s]) needFast = true;
+      } catch (e1) {}
+      var score = age + (needFast ? 600000 : 0);
+      if (score > bestScore) { bestScore = score; best = m; }
     }
     return best;
   }
 
+  var wraps = 0;
+  function installGuards() { wraps++; }
+
   async function tick() {
-    if (busy || document.hidden || !providerIsTwelve() || !getKey()) return;
-    var t = now();
-    if (t < cooldownUntil || t - lastReq < MIN_GAP_MS) return;
-    if (budget().n >= DAY_LIMIT) return;
+    if (busy || document.hidden) return;
+    if (!providerIsTwelve()) return;
     var m = pickNext();
     if (!m) return;
+    var inf = info[m.s];
+    if (inf && inf.ok && now() - inf.fetchedAt < refreshMs(m)) return;
+    if (now() - lastReq < MIN_GAP_MS) return;
     busy = true;
     try {
-      if (typeof global.fetchReal === 'function') await global.fetchReal(m.s);
-      else await fetchTwelve(m.s);
-    } catch (e) {}
-    busy = false;
-    try { if (typeof global.render === 'function') global.render(); } catch (e2) {}
+      await fetchTwelve(m.s);
+    } catch (e) {
+      slog('LIVE ' + m.s + ': ' + (e.message || e), 'r');
+    } finally {
+      busy = false;
+    }
   }
 
   function status(m) {
-    var inf = info[m.s], t = now();
-    if (!getKey()) return { ok: false, why: 'brak klucza Twelve' };
-    if (!inf || !inf.fetchedAt) return { ok: false, why: inf && inf.err ? inf.err : 'jeszcze nie pobrano' };
+    var inf = info[m.s] || {};
+    var t = now();
+    if (!inf.ok) return { ok: false, why: inf.err || 'brak danych' };
     if (t - inf.fetchedAt > FRESH_MS) return { ok: false, why: 'dane sprzed ' + Math.round((t - inf.fetchedAt) / 60000) + ' min' + (inf.err ? ' (' + inf.err + ')' : '') };
     if (sessionOpen(m.mkt) && t - inf.barT > BAR_MAX_AGE_MS) return { ok: false, why: 'ostatnia swieca sprzed ' + Math.round((t - inf.barT) / 60000) + ' min' };
     return { ok: true, why: '' };
-  }
-
-  function copyFlags(from, to) {
-    Object.keys(from).forEach(function (k) { try { to[k] = from[k]; } catch (e) {} });
-  }
-
-  var wraps = 0;
-  function installGuards() {
-    if (typeof global.evaluate === 'function' && !global.evaluate.__btxTruth) {
-      var oe = global.evaluate;
-      global.evaluate = function (m) {
-        var sym = m && (m.s || m.sym);
-        var meta = (sym && symMeta(sym)) || m;
-        if (sym && meta) {
-          var s = status(meta);
-          if (!s.ok) {
-            var inf = info[sym];
-            return { sym: sym, name: meta.n || sym, side: 'WAIT', strength: 0, price: inf && inf.price ? inf.price : 0,
-              why: 'Brak swiezej ceny LIVE: ' + s.why, liveBlocked: true };
-          }
-        }
-        return oe.apply(this, arguments);
-      };
-      copyFlags(oe, global.evaluate);
-      global.evaluate.__btxTruth = true;
-      wraps++;
-    }
-    if (typeof global.nextBar === 'function' && !global.nextBar.__btxTruth) {
-      var on = global.nextBar;
-      global.nextBar = function (m, last) {
-        var sym = m && (m.s || m.sym);
-        // Seria z prawdziwymi danymi NIGDY nie jest losowana (po błędzie API info[sym].ok=false, a wcześniej wtedy dochodziły świece
-        // syntetyczne i cena odpływała od XTB). Zamiast tego świeca "płaska": ta sama cena, zero wolumenu, kolejny znacznik czasu.
-        var real = sym && ((info[sym] && (info[sym].ok || info[sym].price)) || (global.ST && global.ST.liveSource && global.ST.liveSource[sym]));
-        if (real && last) return { t: (last.t || Date.now()) + 300000, o: last.c, h: last.c, l: last.c, c: last.c, v: 0 };
-        return on.apply(this, arguments);
-      };
-      copyFlags(on, global.nextBar);
-      global.nextBar.__btxTruth = true;
-      wraps++;
-    }
   }
 
   function setFetch() {
@@ -331,7 +362,7 @@
       if (s.ok) { okN++; oldest = Math.max(oldest, now() - inf.fetchedAt); }
       var open = sessionOpen(m.mkt);
       rows += '<tr><td style="padding:1px 8px 1px 0">' + m.s + '</td><td style="padding:1px 8px;text-align:right">' +
-        (inf.price ? inf.price.toFixed(inf.price < 10 ? 4 : 2) : '\u2014') + '</td><td style="padding:1px 8px">' + ago(inf.fetchedAt) +
+        (inf.price ? inf.price.toFixed(inf.price < 10 ? 4 : 2) + (inf.ccy ? ' ' + inf.ccy : '') : '\u2014') + '</td><td style="padding:1px 8px">' + ago(inf.fetchedAt) +
         '</td><td style="padding:1px 0;color:' + (s.ok ? '#34d399' : (open ? '#f87171' : '#94a3b8')) + '">' +
         (s.ok ? 'LIVE' : (open ? 'BRAK: ' : 'rynek zamkniety \u2014 ') + s.why) + '</td></tr>';
     });
@@ -343,7 +374,7 @@
       'CENY LIVE ' + okN + '/' + list.length + (okN ? ' \u00b7 najstarsza ' + Math.round(oldest / 60000) + ' min' : '') + ' \u00b7 API ' + b.n + '/' + DAY_LIMIT;
     if (panel.style.display !== 'none') {
       panel.innerHTML = '<table style="border-collapse:collapse">' + rows + '</table>' +
-        '<div style="margin-top:6px;color:#94a3b8">Symbol bez swiezej ceny = sygnal WAIT (bot nie handluje na symulacji).</div>';
+        '<div style="margin-top:6px;color:#94a3b8">Twelve != XTB CFD (spread/feed). ASML=XAMS EUR, US=NASDAQ. Symbol bez swiezej ceny = WAIT.</div>';
     }
   }
 

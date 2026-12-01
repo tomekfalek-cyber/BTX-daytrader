@@ -1,5 +1,6 @@
 /**
  * Pozycje — stabilny render + kolumna dźwigni / margin.
+ * Współpracuje z btx-unify.js (jedna prawda: dźwignia, margin, cena).
  */
 (function (global) {
   var ROOT = 'btx-open-positions';
@@ -23,6 +24,12 @@
 
   function lastPx(sym) {
     try {
+      if (global.BTX_UNIFY && typeof global.BTX_UNIFY.priceOf === 'function') {
+        var u = global.BTX_UNIFY.priceOf(sym);
+        if (u > 0) return u;
+      }
+    } catch (e0) {}
+    try {
       if (typeof global.last === 'function') {
         var b = global.last(sym);
         if (b && b.c != null) return b.c;
@@ -42,6 +49,11 @@
 
   function levOf(p, m) {
     if (p && p.lev != null && +p.lev > 0) return +p.lev;
+    if (global.BTX_UNIFY && typeof global.BTX_UNIFY.levFor === 'function') {
+      var lv = global.BTX_UNIFY.levFor(m || metaOf(p && p.sym));
+      if (p) p.lev = lv;
+      return lv;
+    }
     if (m && m.mkt === 'FX') return Math.max(1, Math.min(30, (global.CFG && global.CFG.fxLev) || 20));
     return Math.max(1, Math.min(10, (global.CFG && global.CFG.eqLev) || 1));
   }
@@ -57,10 +69,12 @@
       var qty = Number(p.qty) || 0;
       var rate = Number(p.rate) || 1;
       var lev = levOf(p, m);
+      p.lev = lev;
       var px = lastPx(sym); if (px == null) px = entry;
       px = Math.round(px * 10000) / 10000;
       var notional = Math.abs(entry * qty * rate);
       var margin = (p.margin != null && +p.margin > 0) ? +p.margin : (notional / Math.max(1, lev));
+      p.margin = margin;
       var pnl = p.side === 'LONG' ? (px - entry) * qty * rate : (entry - px) * qty * rate;
       pnl = Math.round(pnl * 100) / 100;
       var pnlPct = entry ? ((p.side === 'LONG' ? (px - entry) : (entry - px)) / entry) * 100 : 0;
@@ -80,67 +94,64 @@
     html += '<thead><tr style="text-align:left;color:#94a3b8;border-bottom:1px solid rgba(255,255,255,.08)">';
     html += '<th style="padding:8px 6px">Symbol</th><th style="padding:8px 6px">Strona</th><th style="padding:8px 6px">Dźwignia</th>';
     html += '<th style="padding:8px 6px">Margin</th><th style="padding:8px 6px">Nominał</th><th style="padding:8px 6px">Qty</th>';
-    html += '<th style="padding:8px 6px">Wejście</th><th style="padding:8px 6px">Cena</th><th style="padding:8px 6px">SL</th><th style="padding:8px 6px">TP</th>';
-    html += '<th style="padding:8px 6px">P&amp;L</th></tr></thead><tbody>';
+    html += '<th style="padding:8px 6px">Wejście</th><th style="padding:8px 6px">Cena</th><th style="padding:8px 6px">P&L</th></tr></thead><tbody>';
     items.forEach(function (it) {
-      var sign = it.pnl >= 0 ? '+' : '';
-      var col = it.pnl >= 0 ? '#12c48b' : '#f87171';
       var levCol = it.lev > 1 ? '#fbbf24' : '#94a3b8';
-      html += '<tr style="border-bottom:1px solid rgba(255,255,255,.06)">';
-      html += '<td style="padding:8px 6px"><b style="color:#fff">' + it.sym + '</b></td>';
+      var pnlCls = it.pnl >= 0 ? '#34d399' : '#f87171';
+      html += '<tr style="border-bottom:1px solid rgba(255,255,255,.05)">';
+      html += '<td style="padding:8px 6px"><b>' + it.sym + '</b></td>';
       html += '<td style="padding:8px 6px">' + it.p.side + '</td>';
       html += '<td style="padding:8px 6px;color:' + levCol + ';font-weight:700">' + it.levLabel + '</td>';
       html += '<td style="padding:8px 6px;color:#fde68a"><b>' + money(it.margin) + '</b><div style="font-size:10px;color:#94a3b8">' + it.pctPort.toFixed(1) + '% portfela</div></td>';
-      html += '<td style="padding:8px 6px;color:#cbd5e1">' + money(it.notional) + '</td>';
+      html += '<td style="padding:8px 6px">' + money(it.notional) + '</td>';
       html += '<td style="padding:8px 6px">' + it.qty + '</td>';
       html += '<td style="padding:8px 6px">' + f2(it.entry) + '</td>';
       html += '<td style="padding:8px 6px">' + f2(it.px) + '</td>';
-      html += '<td style="padding:8px 6px">' + f2(it.p.stop) + '</td>';
-      html += '<td style="padding:8px 6px">' + f2(it.p.target) + '</td>';
-      html += '<td style="padding:8px 6px;color:' + col + ';font-weight:700">' + sign + money(it.pnl) + '<div style="font-size:10px">' + sign + it.pnlPct.toFixed(2) + '%</div></td>';
+      html += '<td style="padding:8px 6px;color:' + pnlCls + '"><b>' + (it.pnl >= 0 ? '+' : '') + money(it.pnl) + '</b> (' + it.pnlPct.toFixed(2) + '%)</td>';
       html += '</tr>';
     });
-    html += '</tbody></table>';
-    html += '<div class="mut" style="margin-top:8px;font-size:11px">Dźwignia: ile razy nominał > margin. Akcje/ETF zwykle <b>1×</b>. FX CFD: np. <b>20×</b> — od salda liczy się <b>margin</b>, nie pełny nominał.</div>';
-    html += '</div>';
+    html += '</tbody></table></div>';
+    html += '<div class="mut" style="margin-top:8px;font-size:11px">Dźwignia i margin są identyczne na Pulpicie i w Pozycjach (BTX_UNIFY).</div>';
     return html;
   }
 
   function deskHtml(items) {
-    if (!items.length) return '<div style="font-size:13px;color:#a7f3d0"><b>Otwarte pozycje (0)</b> — brak</div>';
+    if (!items.length) return '';
     var html = '<div style="font-size:13px;color:#d1fae5;margin-bottom:8px"><b>Otwarte pozycje paper (' + items.length + ')</b></div>';
     items.forEach(function (it) {
-      var sign = it.pnl >= 0 ? '+' : '';
-      var col = it.pnl >= 0 ? '#6ee7b7' : '#fca5a5';
       var levCol = it.lev > 1 ? '#fbbf24' : '#86efac';
+      var pnlCls = it.pnl >= 0 ? '#34d399' : '#f87171';
       html += '<div style="margin:8px 0;padding:10px 12px;border-radius:10px;background:rgba(0,0,0,.2);font-size:12.5px;color:#cbd5e1;line-height:1.5">';
       html += '<b style="color:#fff">' + it.sym + '</b> ' + it.p.side +
-        ' · <span style="color:' + levCol + ';font-weight:800">DŹWIGNIA ' + it.levLabel + '</span>' +
-        ' · <span style="color:' + col + ';font-weight:700">' + sign + money(it.pnl) + ' (' + sign + it.pnlPct.toFixed(2) + '%)</span><br>';
-      html += 'Margin (z salda): <b style="color:#fde68a">' + money(it.margin) + '</b> (' + it.pctPort.toFixed(1) + '%) · nominał ' + money(it.notional) + ' · qty ' + it.qty;
+        ' · <span style="color:' + levCol + ';font-weight:800">DŹWIGNIA ' + it.levLabel + '</span><br>';
+      html += 'Margin (z salda): <b style="color:#fde68a">' + money(it.margin) + '</b> (' + it.pctPort.toFixed(1) + '%) · nominał ' + money(it.notional) + ' · qty ' + it.qty + '<br>';
+      html += 'Wejście ' + f2(it.entry) + ' · cena ' + f2(it.px) + ' · P&L <b style="color:' + pnlCls + '">' + (it.pnl >= 0 ? '+' : '') + money(it.pnl) + '</b>';
       html += '</div>';
     });
     return html;
   }
 
   function tick() {
-    var items = list();
-    var host = document.getElementById('tbl-pos');
-    if (host) {
-      var th = tabHtml(items);
-      if (th !== lastTab) { setHTML(host, th); lastTab = th; }
+    if (global.BTX_UNIFY && typeof global.BTX_UNIFY.renderPos === 'function') {
+      try { global.BTX_UNIFY.renderPos(); } catch (eU) {}
     }
-    var pane = document.getElementById('pane-desk');
-    if (pane) {
-      var el = document.getElementById(ROOT);
-      if (!el) {
+    var items = list();
+    var elTab = document.getElementById('tbl-pos');
+    if (elTab) {
+      var th = tabHtml(items);
+      if (th !== lastTab) { setHTML(elTab, th); lastTab = th; }
+    }
+    var el = document.getElementById(ROOT);
+    if (!el) {
+      var desk = document.getElementById('pane-desk');
+      if (desk) {
         el = document.createElement('div');
         el.id = ROOT;
         el.style.cssText = 'margin:12px 0;padding:14px 16px;border-radius:14px;border:1px solid rgba(18,196,139,.35);background:rgba(16,185,129,.07)';
-        var hero = document.getElementById('btx-trade-hero');
-        if (hero && hero.parentNode === pane) hero.after(el);
-        else pane.appendChild(el);
+        desk.insertBefore(el, desk.firstChild);
       }
+    }
+    if (el) {
       var dh = deskHtml(items);
       if (dh !== lastDesk) { setHTML(el, dh); lastDesk = dh; }
     }
@@ -155,7 +166,7 @@
       btn.__posTab = true;
       btn.addEventListener('click', function () { setTimeout(tick, 80); });
     });
-    setInterval(tick, 8000);
+    setInterval(tick, 4000);
   }
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);
