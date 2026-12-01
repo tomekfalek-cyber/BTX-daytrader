@@ -282,8 +282,8 @@
         ' · <span style="color:#fbbf24;font-weight:800">DŹWIGNIA ' + levLabel(lev) + '</span>';
       html += '<br>Margin: <b style="color:#fde68a">' + money(margin) + '</b> · nominał ' + money(notional) +
         ' · cena ' + pxs(sym, px) + ' ' + ccyOf(sym);
-      html += '<br>P&L: <b style="color:' + pnlCls + '">' + (pnl >= 0 ? '+' : '') + money(pnl) + '</b> · wejście ' + f2(p.entry) +
-        ' · SL ' + f2(p.stop) + ' · TP ' + f2(p.target);
+      html += '<br>P&L: <b style="color:' + pnlCls + '">' + (pnl >= 0 ? '+' : '') + money(pnl) + '</b> · wejście ' + pxs(sym, p.entry) +
+        ' · SL ' + pxs(sym, p.stop) + ' · TP ' + pxs(sym, p.target);
       html += '</div>';
     });
     box.innerHTML = html;

@@ -12,7 +12,10 @@
   var LS = 'BTX_XTB_CAL_V1', TTL_MS = 120 * 60000, MAX_DEV = 0.05, STALE_MIN = 45;
 
   function meta(sym) { var l = global.SYMBOLS || []; for (var i = 0; i < l.length; i++) if (l[i].s === sym) return l[i]; return null; }
-  function lastBar(sym) { var a = global.ST && global.ST.series && global.ST.series[sym]; return a && a.length ? a[a.length - 1] : null; }
+  function lastBar(sym) {
+    try { if (typeof global.last === 'function') { var b = global.last(sym); if (b && b.c > 0) return b; } } catch (e) {}   // last() uwzględnia cenę LIVE (price-guard)
+    var a = global.ST && global.ST.series && global.ST.series[sym]; return a && a.length ? a[a.length - 1] : null;
+  }
 
   /** Liczba miejsc po przecinku jak w xStation: FX 5, pary z JPY 3, złoto/srebro 2, akcje i ETF 2. */
   function digits(sym) {
@@ -50,6 +53,7 @@
   /** Źródło i wiek ceny. DEMO = syntetyczne; LIVE = ostatnie pobranie < 45 min; po zamknięciu sesji ostatnia cena jest normalna. */
   function source(sym) {
     var ST = global.ST || {}, ls = ST.liveSource && ST.liveSource[sym], b = lastBar(sym), m = meta(sym);
+    try { var inf = global.BTX_LIVE && global.BTX_LIVE.info && global.BTX_LIVE.info[sym]; if (inf && inf.ok && inf.fetchedAt && (!ls || inf.fetchedAt > ls)) ls = inf.fetchedAt; } catch (e) {}
     var barAge = b && b.t ? (Date.now() - b.t) / 60000 : null;
     if (!ls) return { kind: 'DEMO', label: 'DEMO (syntetyczne — nie do zleceń)', ageMin: null, barAgeMin: barAge, stale: true };
     var age = (Date.now() - ls) / 60000, open = true;
