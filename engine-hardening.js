@@ -46,6 +46,11 @@
     return Date.now() - ST.liveSource[sym] < 45 * 60 * 1000;
   }
 
+  function hasRealHistory(sym) {
+    var ST = global.ST;
+    return !!(ST && ST.liveSource && ST.liveSource[sym]);
+  }
+
   function anyLive() {
     var ST = global.ST;
     if (!ST || !ST.liveSource) return false;
@@ -212,7 +217,8 @@
         var a = ST.series[m.s];
         if (!a || !a.length) {
           if (typeof global.initSeries === 'function') ST.series[m.s] = global.initSeries(m, 150);
-        } else if (!isLive(m.s)) {
+        } else if (!isLive(m.s) && !hasRealHistory(m.s)) {
+          // seria z prawdziwymi danymi (nawet nieświeżymi) NIE jest dalej losowana — inaczej po 45 min cena odpływa od rynku/XTB
           if (typeof global.nextBar === 'function') {
             a.push(global.nextBar(m, a[a.length - 1]));
             if (a.length > 400) a.shift();

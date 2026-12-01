@@ -160,3 +160,19 @@ Uwaga o kolejności: `strategy-pro.js` przez ok. 24 s po starcie przepisuje `ope
 | Dowód skuteczności | brak | zaudytowany track record na prawdziwych transakcjach |
 
 Żaden bot nie gwarantuje zysku. „60% agentów AI traci” bierze się z braku przewagi po kosztach, a ten projekt ma narzędzia, by to sprawdzić zanim zaryzykujesz pieniądze (werdykt `--validate`, test losowego wejścia, forward test).
+
+## Ceny bota vs XTB
+
+Dlaczego ceny w bocie bywają inne niż w xStation i co z tym zrobiono:
+
+| Przyczyna | Rozwiązanie |
+|---|---|
+| Feed Twelve Data to zamknięcie ostatniej świecy 5 min (opóźnienie 5–15 min), xStation pokazuje bid/ask na żywo | Panel **Ceny vs XTB** (Desk): cena bota, źródło (LIVE/NIEAKTUALNE/rynek zamknięty/DEMO) i wiek ceny |
+| CFD na XTB ma spread/markup wliczony w cenę | Szacowany bid/ask oraz **kalibracja**: wpisz cenę z xStation, a wejście, SL i TP w ticketach i kartach zleceń zostaną przeliczone na ceny XTB (ważne 2 h; odrzuca różnicę > 5%) |
+| Ceny FX były wyświetlane z 2 miejscami po przecinku (np. 1.08 zamiast 1.08432) | Precyzja jak w xStation: FX 5, pary z JPY 3, złoto 2, akcje i ETF 2 (tabele, wykres, pozycje, ticket) |
+| QQQ i SPY były mapowane na indeksy US100/US500 (punkty, inna skala niż ETF) | `QQQ.US` i `SPY.US` (ETF CFD w skali ETF). US100/US500 to indeksy, dla nich cena musiałaby być przeliczona |
+| W ticketach EU akcje bez sufiksu | `ASML.NL`, `SAP.DE`, `SIE.DE` |
+| Po błędzie API do prawdziwej serii dochodziły syntetyczne świece i cena odpływała od rynku | Seria z prawdziwymi danymi nie jest już losowana (świece płaskie), a sygnały na cenie starszej niż 45 min są blokowane („dane nieaktualne”) |
+| Dane DEMO są syntetyczne | Oznaczone w panelu jako „DEMO (nie do zleceń)” |
+
+Uwaga: dostępność `ANT.US` (Anthropic, Nasdaq od 19.11.2026) w ofercie XTB sprawdź w xStation. Nowe notowania XTB dodaje z opóźnieniem.

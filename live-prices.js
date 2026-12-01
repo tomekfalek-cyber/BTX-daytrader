@@ -282,7 +282,10 @@
       var on = global.nextBar;
       global.nextBar = function (m, last) {
         var sym = m && (m.s || m.sym);
-        if (sym && info[sym] && info[sym].ok) return last;
+        // Seria z prawdziwymi danymi NIGDY nie jest losowana (po błędzie API info[sym].ok=false, a wcześniej wtedy dochodziły świece
+        // syntetyczne i cena odpływała od XTB). Zamiast tego świeca "płaska": ta sama cena, zero wolumenu, kolejny znacznik czasu.
+        var real = sym && ((info[sym] && (info[sym].ok || info[sym].price)) || (global.ST && global.ST.liveSource && global.ST.liveSource[sym]));
+        if (real && last) return { t: (last.t || Date.now()) + 300000, o: last.c, h: last.c, l: last.c, c: last.c, v: 0 };
         return on.apply(this, arguments);
       };
       copyFlags(on, global.nextBar);

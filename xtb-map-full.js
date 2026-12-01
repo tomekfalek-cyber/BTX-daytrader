@@ -8,8 +8,8 @@
     TSLA: 'TSLA.US',
     META: 'META.US',
     AAPL: 'AAPL.US',
-    QQQ: 'US100',
-    SPY: 'US500',
+    QQQ: 'QQQ.US',   // ETF CFD w skali ceny ETF (US100 to indeks w punktach — inna skala)
+    SPY: 'SPY.US',
     ASML: 'ASML.NL',
     SAP: 'SAP.DE',
     'SIE.DE': 'SIE.DE',
