@@ -465,6 +465,8 @@
     // bez wymogu: wystarczy seria z cena
     if (!requireLive && !(g.price > 0)) return { ok: false, reason: 'brak ceny' };
     var minStr = Math.max(PRO.minStrengthOpen || 0, (global.BTX_CANON && +global.BTX_CANON.minStrengthOpen) || 0);
+    var lsAt = ST.liveSource && ST.liveSource[g.sym];
+    if (lsAt && Date.now() - lsAt > 45 * 60000) return { ok: false, reason: 'dane nieaktualne (' + Math.round((Date.now() - lsAt) / 60000) + ' min) — ceny nie odswiezone, nie handluj na starej cenie' };
     if (g.paperOnly) minStr += 1; // brak LIVE tego symbolu: ostrożniej, ale nie zakazuj (jawnie w powodzie)
     if ((g.strength || 0) < minStr) return { ok: false, reason: (g.paperOnly ? 'brak LIVE: wymagana sila ' : 'sygnal za slaby (sila ' + (g.strength || 0) + ' < ') + minStr + (g.paperOnly ? '' : ')') };
     // Scoring rdzenia: wymagany przy strictCore; gdy _pro jest — zawsze sprawdzaj score strony
@@ -500,13 +502,15 @@
 
   function ticketText(g, sp, m, pr) {
     var f2 = global.f2 || function (x) { return (+x).toFixed(2); }, long = g.side === 'LONG';
+    var P = global.BTX_PRICE, px = function (x) { return P ? P.fmtAdj(g.sym, x) : f2(x); };
+    var cal = P && P.hasCal(g.sym) ? ' (kal. XTB ' + P.calAge(g.sym) + ' min temu)' : ' (cena orientacyjna z feedu, sprawdz w xStation)';
     var tp = long ? g.price + PRO.tpR * sp.sd : g.price - PRO.tpR * sp.sd;
     var p1 = long ? g.price + PRO.partialR * sp.sd : g.price - PRO.partialR * sp.sd;
     var stop = long ? g.price - sp.sd : g.price + sp.sd;
     var sdef = PRO.sessions[marketOf(m)] || PRO.sessions.US;
-    return ['BTX OTWARTO ' + g.side + ' ' + g.sym + ' x' + sp.qty + ' @ ' + f2(g.price),
-      'SL ' + f2(stop) + ' (-1R = ' + f2(sp.riskAmt) + ', ' + (sp.riskAmt / (global.ST.equity || 1) * 100).toFixed(2) + '% kapitalu)',
-      'Czesciowe 50% @ ' + f2(p1) + ' (+' + PRO.partialR + 'R), BE po +' + PRO.beR + 'R, TP ' + f2(tp) + ' (+' + PRO.tpR + 'R)',
+    return ['BTX OTWARTO ' + g.side + ' ' + (P ? P.xtbName(g.sym) : g.sym) + ' x' + sp.qty + ' @ ' + px(g.price) + cal,
+      'SL ' + px(stop) + ' (-1R = ' + f2(sp.riskAmt) + ', ' + (sp.riskAmt / (global.ST.equity || 1) * 100).toFixed(2) + '% kapitalu)',
+      'Czesciowe 50% @ ' + px(p1) + ' (+' + PRO.partialR + 'R), BE po +' + PRO.beR + 'R, TP ' + px(tp) + ' (+' + PRO.tpR + 'R)',
       'R:R netto po kosztach: ' + sp.netRR.toFixed(2) + ' | koszt wejscia ' + f2(sp.feeIn),
       'Score ' + (long ? pr.scoreL : pr.scoreS) + '/' + pr.need + ' | HTF15m ' + pr.t15 + ' 60m ' + pr.t60 + (pr.marketTrend != null ? ' | SPY15m ' + pr.marketTrend : '') + (pr.rvol != null ? ' | RVOL ' + pr.rvol.toFixed(2) : ''),
       'Powod: ' + g.why,

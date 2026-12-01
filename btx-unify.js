@@ -13,6 +13,8 @@
     if (!isFinite(n)) return '—';
     return n.toFixed(d != null ? d : 2);
   }
+  // cena instrumentu: precyzja jak w xStation (FX 5, JPY 3, akcje 2) + przeliczenie na cenę XTB po kalibracji (btx-price-xtb.js)
+  function pxs(sym, x, d) { return typeof global.fpx === 'function' ? global.fpx(sym, x) : f2(x, d); }
   function money(x) {
     var ccy = (global.CFG && global.CFG.ccy) || 'USD';
     return f2(x) + ' ' + ccy;
@@ -186,10 +188,10 @@
       html += '<td style="padding:8px 6px;color:#fde68a"><b>' + money(margin) + '</b></td>';
       html += '<td style="padding:8px 6px">' + money(notional) + '</td>';
       html += '<td style="padding:8px 6px">' + (m.mkt === 'FX' ? f2(p.qty / 100000, 2) + ' lot' : p.qty) + '</td>';
-      html += '<td style="padding:8px 6px">' + f2(p.entry, px < 10 ? 4 : 2) + '</td>';
-      html += '<td style="padding:8px 6px">' + f2(px, px < 10 ? 4 : 2) + ' <span class="mut">' + ccy + '</span></td>';
-      html += '<td style="padding:8px 6px">' + f2(p.stop, px < 10 ? 4 : 2) + '</td>';
-      html += '<td style="padding:8px 6px">' + f2(p.target, px < 10 ? 4 : 2) + '</td>';
+      html += '<td style="padding:8px 6px">' + pxs(sym, p.entry) + '</td>';
+      html += '<td style="padding:8px 6px">' + pxs(sym, px) + ' <span class="mut">' + ccy + '</span></td>';
+      html += '<td style="padding:8px 6px">' + pxs(sym, p.stop) + '</td>';
+      html += '<td style="padding:8px 6px">' + pxs(sym, p.target) + '</td>';
       html += '<td style="padding:8px 6px">' + (p.bars || 0) + ' św.</td>';
       html += '<td style="padding:8px 6px" class="' + pnlCls + '"><b>' + (pnl >= 0 ? '+' : '') + money(pnl) + '</b></td>';
       html += '</tr>';
@@ -215,7 +217,7 @@
           return '<div class="pcard" style="border-style:dashed;margin-top:10px"><div class="ph"><div><b class="sym">' + k +
             '</b> <span class="mut">zlecenie oczekujące</span></div><span class="pill ' + (long ? 'buy' : 'sell') + '">' +
             (long ? 'BUY' : 'SELL') + '</span></div><div class="mut">Realizacja po otwarciu następnej świecy · SL ' +
-            f2(o.stop) + ' · TP ' + f2(o.target) + '</div></div>';
+            pxs(k, o.stop) + ' · TP ' + pxs(k, o.target) + '</div></div>';
         }).join('');
         tbl.innerHTML += h;
       } catch (e) {}
@@ -279,9 +281,9 @@
       html += '<b style="color:#fff">' + sym + '</b> · ' + p.side +
         ' · <span style="color:#fbbf24;font-weight:800">DŹWIGNIA ' + levLabel(lev) + '</span>';
       html += '<br>Margin: <b style="color:#fde68a">' + money(margin) + '</b> · nominał ' + money(notional) +
-        ' · cena ' + f2(px, px < 10 ? 4 : 2) + ' ' + ccyOf(sym);
-      html += '<br>P&L: <b style="color:' + pnlCls + '">' + (pnl >= 0 ? '+' : '') + money(pnl) + '</b> · wejście ' + f2(p.entry) +
-        ' · SL ' + f2(p.stop) + ' · TP ' + f2(p.target);
+        ' · cena ' + pxs(sym, px) + ' ' + ccyOf(sym);
+      html += '<br>P&L: <b style="color:' + pnlCls + '">' + (pnl >= 0 ? '+' : '') + money(pnl) + '</b> · wejście ' + pxs(sym, p.entry) +
+        ' · SL ' + pxs(sym, p.stop) + ' · TP ' + pxs(sym, p.target);
       html += '</div>';
     });
     box.innerHTML = html;

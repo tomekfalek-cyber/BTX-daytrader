@@ -100,6 +100,10 @@
           live: true
         };
       }
+      // Prawdziwa historia bez świeżej ceny (błąd API, limit, rynek zamknięty): nie losuj — świeca płaska z ostatniej prawdziwej ceny,
+      // inaczej cena odpływa od rynku i od XTB (wejścia na takiej cenie blokuje gateCheck: "dane nieaktualne").
+      var hist = global.ST && global.ST.liveSource && sym && global.ST.liveSource[sym];
+      if (hist && prevBar) return { t: (prevBar.t || now()) + 300000, o: prevBar.c, h: prevBar.c, l: prevBar.c, c: prevBar.c, v: 0 };
       if (m && m.s === 'ASML' && m.b < 900) m.b = 1225;
       var bar = prev.apply(this, arguments);
       if (sym === 'ASML' && bar && bar.c < 900) {
