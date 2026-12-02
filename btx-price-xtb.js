@@ -77,6 +77,42 @@
     return (mp && mp !== sym) ? mp : ((m && m.xtb) || sym);
   }
 
+  // ---------- wykres: czy dane są prawdziwe i aktualne ----------
+  var tf = null;
+  function hhmm(t) {
+    try { tf = tf || new Intl.DateTimeFormat('pl-PL', { timeZone: 'Europe/Warsaw', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }); return tf.format(new Date(t)); } catch (e) { return '--:--'; }
+  }
+  function lastRealIdx(bars) { for (var i = bars.length - 1; i >= 0; i--) if (!bars[i].synth) return i; return -1; }
+  /** Ostatnia prawdziwa (nie wygenerowana) świeca instrumentu: {t, ageMin, synthTail}. */
+  function realBar(sym) {
+    var a = global.ST && global.ST.series && global.ST.series[sym]; if (!a || !a.length) return null;
+    var i = lastRealIdx(a); if (i < 0) return null;
+    return { t: a[i].t, ageMin: a[i].t ? (Date.now() - a[i].t) / 60000 : null, synthTail: a.length - 1 - i };
+  }
+  /** Komunikat o stanie danych na wykresie (null = dane aktualne). */
+  function chartNotice(sym, bars) {
+    var src = source(sym), m = meta(sym);
+    if (src.kind === 'DEMO') return { text: 'DEMO — dane syntetyczne (nie do decyzji ani zleceń)', level: 'warn' };
+    var i = lastRealIdx(bars);
+    if (i < 0) return { text: 'brak prawdziwych świec', level: 'warn' };
+    var age = (Date.now() - bars[i].t) / 60000, lim = 15;
+    try { if (m && global.BTX_LIVE && global.BTX_LIVE.freshMs) lim = Math.max(15, global.BTX_LIVE.freshMs(m) / 60000); } catch (e) {}
+    if (src.kind === 'CLOSED') return { text: 'rynek zamknięty — ostatnia świeca ' + hhmm(bars[i].t), level: 'info' };
+    if (src.kind === 'STALE' || age > lim + 5) return { text: 'NIEAKTUALNE: ostatnia prawdziwa świeca ' + hhmm(bars[i].t) + ' (' + Math.round(age) + ' min temu)', level: 'warn' };
+    return null;
+  }
+  function chartAnnotate(ctx, w, hh, view, sym) {
+    var n = view.length, pad = 14, bw = (w - pad * 2) / n;
+    ctx.fillStyle = '#64748B'; ctx.font = '9px JetBrains Mono';
+    [0, 0.33, 0.66, 1].forEach(function (f) { var i = Math.min(n - 1, Math.round(f * (n - 1))); if (view[i] && view[i].t) ctx.fillText(hhmm(view[i].t), Math.max(2, Math.min(w - 30, pad + i * bw)), hh - 2); });
+    var nt = chartNotice(sym, view);
+    if (nt) {
+      ctx.font = '600 12px Inter'; var tw = ctx.measureText(nt.text); var wd = (tw && tw.width ? tw.width : nt.text.length * 7) + 16;
+      ctx.fillStyle = 'rgba(2,6,23,.8)'; ctx.fillRect(8, 22, wd, 20);
+      ctx.fillStyle = nt.level === 'warn' ? '#f59e0b' : '#94a3b8'; ctx.fillText(nt.text, 14, 36);
+    }
+  }
+
   // ---------- panel "Ceny vs XTB" ----------
   function el(tag, txt, css) { var e = global.document.createElement(tag); if (txt != null) e.textContent = txt; if (css) e.style.cssText = css; return e; }
   function render() {
@@ -96,7 +132,7 @@
     box.appendChild(sum);
     box.appendChild(el('div', 'Cena bota to ostatnia świeca 5 min z feedu, a xStation pokazuje bid/ask na żywo, więc różnica kilku groszy/pipsów jest normalna. Wpisz cenę z xStation, a bot przeliczy poziomy (wejście, SL, TP) na ceny XTB na 2 h.', 'margin:6px 0;color:#94a3b8'));
     var t = el('table', null, 'width:100%;border-collapse:collapse');
-    var hr = el('tr'); ['Instrument (XTB)', 'Cena bota', 'Źródło', 'Szac. bid / ask', 'Cena z xStation', ''].forEach(function (h) { hr.appendChild(el('th', h, 'text-align:left;padding:3px 6px;color:#94a3b8')); });
+    var hr = el('tr'); ['Instrument (XTB)', 'Cena bota', 'Źródło', 'Ostatnia prawdziwa świeca', 'Szac. bid / ask', 'Cena z xStation', ''].forEach(function (h) { hr.appendChild(el('th', h, 'text-align:left;padding:3px 6px;color:#94a3b8')); });
     t.appendChild(hr);
     syms.forEach(function (s) {
       var b = lastBar(s), src = source(s), q = quote(s), tr = el('tr');
@@ -104,6 +140,7 @@
       cell(xtbName(s) + (s !== xtbName(s) ? ' (' + s + ')' : ''));
       cell(b ? fmt(s, b.c) : '—');
       cell(src.label, 'color:' + (src.kind === 'LIVE' ? '#34d399' : (src.kind === 'CLOSED' ? '#94a3b8' : '#f59e0b')));
+      var rb = realBar(s); cell(rb ? hhmm(rb.t) + ' (' + Math.round(rb.ageMin) + ' min)' + (rb.synthTail ? ' + ' + rb.synthTail + ' wygener.' : '') : '—');
       cell(q ? fmt(s, q.bid) + ' / ' + fmt(s, q.ask) + (q.calibrated ? ' ✓kal.' : '') : '—');
       var td = el('td', null, 'padding:3px 6px;'); var inp = el('input', null, 'width:90px;background:#020617;color:#e2e8f0;border:1px solid #334155;border-radius:6px;padding:2px 4px');
       inp.className = 'btx-px-in'; inp.placeholder = digits(s) + ' msc.'; td.appendChild(inp); tr.appendChild(td);
@@ -115,9 +152,10 @@
     box.appendChild(t); box.open = open;
   }
 
-  global.BTX_PRICE = { digits: digits, fmt: fmt, adj: adj, fmtAdj: fmtAdj, ratio: ratio, hasCal: hasCal, calAge: calAge, setXtb: setXtb, clear: clear, source: source, quote: quote, xtbName: xtbName, render: render };
+  global.BTX_PRICE = { digits: digits, fmt: fmt, adj: adj, fmtAdj: fmtAdj, ratio: ratio, hasCal: hasCal, calAge: calAge, setXtb: setXtb, clear: clear, source: source, quote: quote, xtbName: xtbName, render: render, chartAnnotate: chartAnnotate, chartNotice: chartNotice, realBar: realBar };
   if (global.document && typeof global.setInterval === 'function') {
-    var boot = function () { setTimeout(function () { try { render(); } catch (e) {} setInterval(function () { try { render(); } catch (e) {} }, 5000); }, 3500); };
+    var boot = function () { setTimeout(function () { try { render(); } catch (e) {} setInterval(function () { try { render(); } catch (e) {} }, 5000);
+      setInterval(function () { try { var c = global.document.getElementById('candles'); if (c && c.offsetParent !== null && typeof global.drawCandles === 'function') global.drawCandles(); } catch (e) {} }, 20000); }, 3500); };
     if (global.document.readyState === 'loading') global.document.addEventListener('DOMContentLoaded', boot); else boot();
   }
 })(typeof window !== 'undefined' ? window : globalThis);

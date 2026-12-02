@@ -465,8 +465,9 @@
     // bez wymogu: wystarczy seria z cena
     if (!requireLive && !(g.price > 0)) return { ok: false, reason: 'brak ceny' };
     var minStr = Math.max(PRO.minStrengthOpen || 0, (global.BTX_CANON && +global.BTX_CANON.minStrengthOpen) || 0);
-    var lsAt = ST.liveSource && ST.liveSource[g.sym];
-    if (lsAt && Date.now() - lsAt > 45 * 60000) return { ok: false, reason: 'dane nieaktualne (' + Math.round((Date.now() - lsAt) / 60000) + ' min) — ceny nie odswiezone, nie handluj na starej cenie' };
+    var lsAt = ST.liveSource && ST.liveSource[g.sym], staleLim = 45 * 60000;
+    try { if (global.BTX_LIVE && global.BTX_LIVE.freshMs && m) staleLim = Math.max(15 * 60000, global.BTX_LIVE.freshMs(m)); } catch (eS) {}
+    if (lsAt && Date.now() - lsAt > staleLim) return { ok: false, reason: 'dane nieaktualne (' + Math.round((Date.now() - lsAt) / 60000) + ' min) — ceny nie odswiezone, nie handluj na starej cenie' };
     if (g.paperOnly) minStr += 1; // brak LIVE tego symbolu: ostrożniej, ale nie zakazuj (jawnie w powodzie)
     if ((g.strength || 0) < minStr) return { ok: false, reason: (g.paperOnly ? 'brak LIVE: wymagana sila ' : 'sygnal za slaby (sila ' + (g.strength || 0) + ' < ') + minStr + (g.paperOnly ? '' : ')') };
     // Scoring rdzenia: wymagany przy strictCore; gdy _pro jest — zawsze sprawdzaj score strony

@@ -386,7 +386,7 @@ drawCandles=function(){
   ctx.strokeStyle='rgba(255,255,255,.05)'; ctx.lineWidth=1;
   for(var g=0;g<5;g++){ var yy=12+g*(hh-26)/4; ctx.beginPath(); ctx.moveTo(0,yy); ctx.lineTo(w,yy); ctx.stroke(); }
   for(var i=0;i<view.length;i++){ var x=pad+i*bw+bw/2, k=view[i]; var up=k.c>=k.o;
-    ctx.strokeStyle=up?'#12C48B':'#F04452'; ctx.fillStyle=up?'#12C48B':'#F04452';
+    ctx.strokeStyle=k.synth?'#64748B':(up?'#12C48B':'#F04452'); ctx.fillStyle=k.synth?'rgba(100,116,139,.35)':(up?'#12C48B':'#F04452');
     ctx.beginPath(); ctx.moveTo(x,y(k.h)); ctx.lineTo(x,y(k.l)); ctx.stroke();
     var top=y(Math.max(k.o,k.c)), bot=y(Math.min(k.o,k.c)); ctx.fillRect(x-bw*0.32,top,bw*0.64,Math.max(1,bot-top)); }
   // SMA20 i SMA50
@@ -407,8 +407,9 @@ drawCandles=function(){
   ctx.fillStyle='#98A6B5'; ctx.font='10px JetBrains Mono';
   ctx.fillText('SMA20',w-190,14); ctx.fillStyle='#F5B301'; ctx.fillRect(w-230,9,10,2);
   ctx.fillStyle='#98A6B5'; ctx.fillText('SMA50',w-120,14); ctx.fillStyle='#3B82F6'; ctx.fillRect(w-160,9,10,2);
+  try{ if(window.BTX_LIVE&&window.BTX_LIVE.focus) window.BTX_LIVE.focus(sym); if(window.BTX_PRICE&&window.BTX_PRICE.chartAnnotate) window.BTX_PRICE.chartAnnotate(ctx,w,hh,view,sym); }catch(eA){}
   var info=document.getElementById('chart-info');
-  if(info){ var lk=view[view.length-1]; info.textContent=sym+' · '+fpx(sym,lk.c)+' · R: '+res.map(function(x){return fpx(sym,x);}).join(' / ')+' · S: '+sup.map(function(x){return fpx(sym,x);}).join(' / ')+' · VWAP '+fpx(sym,vw); }
+  if(info){ var lk=view[view.length-1]; info.textContent=sym+' · '+fpx(sym,lk.c)+' · R: '+res.map(function(x){return fpx(sym,x);}).join(' / ')+' · S: '+sup.map(function(x){return fpx(sym,x);}).join(' / ')+' · VWAP '+fpx(sym,vw)+(window.BTX_PRICE?' · '+window.BTX_PRICE.source(sym).label:''); }
 };
 // ===== ENGINE v2: wieksze uniwersum, multi-TF, sesje, realny backtest =====
 SYMBOLS = [

@@ -292,7 +292,12 @@
     var factor = need > 0 ? Math.max(1, need / remaining) : 1;
     return { need: Math.round(need), remaining: remaining, factor: +factor.toFixed(2), refreshMin: +Math.min(BASE_MIN * factor, MAX_REFRESH_MS / 60000).toFixed(1) };
   }
+  // Instrument otwarty na wykresie jest odświeżany co bazowy interwał (5 min) niezależnie od pacingu — to, co widzisz na wykresie, ma być aktualne.
+  var focusSym = null, focusAt = 0;
+  function focus(sym) { focusSym = sym || null; focusAt = now(); }
+  function isFocused(sym) { return focusSym === sym && now() - focusAt < 10 * 60000; }
   function refreshMs(m) {
+    if (isFocused(m.s)) return (REFRESH_MIN[m.mkt] || BASE_MIN) * 60000;
     var base = (REFRESH_MIN[m.mkt] || BASE_MIN) * 60000, f = pacing().factor;
     var hasPos = !!(global.ST && global.ST.pos && global.ST.pos[m.s]);
     return Math.min(MAX_REFRESH_MS, base * (hasPos ? Math.min(f, 1.5) : f));   // pozycje odświeżane najczęściej
@@ -315,7 +320,7 @@
       try {
         if (global.ST && global.ST.pos && global.ST.pos[m.s]) needFast = true;
       } catch (e1) {}
-      var score = age + (needFast ? 600000 : 0);
+      var score = age + (needFast ? 600000 : 0) + (isFocused(m.s) ? 300000 : 0);
       if (score > bestScore) { bestScore = score; best = m; }
     }
     return best;
@@ -423,7 +428,7 @@
 
   global.BTX_LIVE = {
     info: info, status: status, fetchTwelve: fetchTwelve, fetchHistory: fetchHistory, getKey: getKey, budget: budget,
-    pacing: pacing, refreshMs: refreshMs, freshMs: freshMs, tick: tick,
+    pacing: pacing, refreshMs: refreshMs, freshMs: freshMs, tick: tick, focus: focus,
     isFresh: function (sym) { var m = symMeta(sym); return m ? status(m).ok : false; }
   };
 
