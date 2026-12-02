@@ -15,6 +15,7 @@
   inject('btx-finance-guard.js?v=1');
   inject('btx-usd-display.js?v=1');
   inject('btx-capital-lock.js?v=1');
+  inject('chart-live.js?v=1');
   inject('xtb-price-align.js?v=2');
   inject('price-guard.js?v=3');
   inject('live-day-reset.js?v=1');
