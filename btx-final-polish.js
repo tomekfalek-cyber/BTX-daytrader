@@ -12,10 +12,11 @@
     } catch (e) {}
   }
   inject('btx-all-quotes.js?v=1');
+  inject('btx-usd-display.js?v=1');
   inject('xtb-price-align.js?v=2');
   inject('price-guard.js?v=3');
   inject('live-day-reset.js?v=1');
   inject('btx-discipline-loader.js?v=all2');
   inject('live-eu-listing-fix.js?v=4');
-  inject('btx-unify.js?v=2');
+  inject('btx-unify.js?v=3');
 })(typeof window !== 'undefined' ? window : globalThis);
