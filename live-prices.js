@@ -210,7 +210,9 @@
     var displayPx = last.c;
     var quoteSrc = 'bar5m';
     try {
-      if (budget().n < DAY_LIMIT - 2 && now() >= cooldownUntil) {
+      // quote = 2. kredyt na odświeżenie; ostatnia świeca z time_series jest już ceną bieżącą, więc quote tylko dla pozycji i gdy budżet jest zdrowy
+      var hasPos = !!(ST && ST.pos && ST.pos[sym]);
+      if (hasPos && budget().n < DAY_LIMIT * 0.7 && now() >= cooldownUntil) {
         var qUrl = 'https://api.twelvedata.com/quote?symbol=' + encodeURIComponent(p.symbol) +
           tdParams(p) +
           '&apikey=' + encodeURIComponent(key);
@@ -267,12 +269,36 @@
     return p === 'twelve';
   }
 
-  function refreshMs(m) {
-    var base = (REFRESH_MIN[m.mkt] || 5) * 60000;
-    var used = budget().n / DAY_LIMIT;
-    if (used > 0.9) return base * 2;
-    return base;
+  // ---------- pacing: rozłóż dzienny budżet zapytań na całą resztę sesji ----------
+  // Popyt: 13 instrumentów co 5 min w godzinach sesji ≈ 1300 odświeżeń/dobę, a limit Twelve (free) to 800 zapytań. Przy stałych 5 min budżet
+  // kończył się po ok. 3 h i do północy UTC ceny stały ("nieaktualne"). Teraz interwał rośnie tak, by budżet starczył do końca ostatniej sesji.
+  var BASE_MIN = 5, RESERVE = 40, MAX_REFRESH_MS = 30 * 60000;
+  var SESS_WAW = { US: [930, 1320], EU: [540, 1050], FX: [480, 1260] };   // minuty czasu warszawskiego (jak w btx-core / testach)
+  var wfmt = null;
+  function warsawMin(t) {
+    wfmt = wfmt || new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/Warsaw', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+    var o = {}; wfmt.formatToParts(new Date(t)).forEach(function (p) { o[p.type] = p.value; });
+    return (+o.hour) * 60 + (+o.minute);
   }
+  /** Minuty sesji, które jeszcze zostały dziś (łącznie z jeszcze nierozpoczętą sesją). */
+  function minsToday(mkt, t) {
+    var s = SESS_WAW[mkt] || SESS_WAW.US, m = warsawMin(t);
+    return m >= s[1] ? 0 : (m < s[0] ? s[1] - s[0] : s[1] - m);
+  }
+  function pacing() {
+    var t = now(), list = global.SYMBOLS || [], need = 0;
+    for (var i = 0; i < list.length; i++) need += minsToday(list[i].mkt, t) / BASE_MIN;
+    var remaining = Math.max(1, DAY_LIMIT - RESERVE - budget().n);
+    var factor = need > 0 ? Math.max(1, need / remaining) : 1;
+    return { need: Math.round(need), remaining: remaining, factor: +factor.toFixed(2), refreshMin: +Math.min(BASE_MIN * factor, MAX_REFRESH_MS / 60000).toFixed(1) };
+  }
+  function refreshMs(m) {
+    var base = (REFRESH_MIN[m.mkt] || BASE_MIN) * 60000, f = pacing().factor;
+    var hasPos = !!(global.ST && global.ST.pos && global.ST.pos[m.s]);
+    return Math.min(MAX_REFRESH_MS, base * (hasPos ? Math.min(f, 1.5) : f));   // pozycje odświeżane najczęściej
+  }
+  /** Ile minut od ostatniego pobrania cena nadal jest "świeża" — skaluje się z interwałem odświeżania (inaczej status migałby co cykl). */
+  function freshMs(m) { return Math.max(FRESH_MS, refreshMs(m) * 1.8); }
 
   function pickNext() {
     var list = global.SYMBOLS || [];
@@ -320,8 +346,8 @@
     var inf = info[m.s] || {};
     var t = now();
     if (!inf.ok) return { ok: false, why: inf.err || 'brak danych' };
-    if (t - inf.fetchedAt > FRESH_MS) return { ok: false, why: 'dane sprzed ' + Math.round((t - inf.fetchedAt) / 60000) + ' min' + (inf.err ? ' (' + inf.err + ')' : '') };
-    if (sessionOpen(m.mkt) && t - inf.barT > BAR_MAX_AGE_MS) return { ok: false, why: 'ostatnia swieca sprzed ' + Math.round((t - inf.barT) / 60000) + ' min' };
+    if (t - inf.fetchedAt > freshMs(m)) return { ok: false, why: 'dane sprzed ' + Math.round((t - inf.fetchedAt) / 60000) + ' min' + (inf.err ? ' (' + inf.err + ')' : '') };
+    if (sessionOpen(m.mkt) && t - inf.barT > Math.max(BAR_MAX_AGE_MS, freshMs(m))) return { ok: false, why: 'ostatnia swieca sprzed ' + Math.round((t - inf.barT) / 60000) + ' min' };
     return { ok: true, why: '' };
   }
 
@@ -397,6 +423,7 @@
 
   global.BTX_LIVE = {
     info: info, status: status, fetchTwelve: fetchTwelve, fetchHistory: fetchHistory, getKey: getKey, budget: budget,
+    pacing: pacing, refreshMs: refreshMs, freshMs: freshMs, tick: tick,
     isFresh: function (sym) { var m = symMeta(sym); return m ? status(m).ok : false; }
   };
 

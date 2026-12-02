@@ -21,13 +21,22 @@
     } catch (e) { return null; }
   }
 
+  // okno świeżości ceny LIVE: nie krótsze niż 12 min i nie krótsze niż 1,8 × bieżący interwał odświeżania (pacing budżetu Twelve)
+  function maxAgeFor(sym) {
+    try {
+      var m = (global.SYMBOLS || []).filter(function (x) { return x.s === sym; })[0];
+      if (m && global.BTX_LIVE && global.BTX_LIVE.freshMs) return Math.max(LIVE_MAX_AGE, global.BTX_LIVE.freshMs(m));
+    } catch (e) {}
+    return LIVE_MAX_AGE;
+  }
   function isLiveFresh(sym) {
     var inf = liveInfo(sym);
     if (!inf || !inf.ok || !(inf.price > 0)) return false;
-    if (inf.fetchedAt && now() - inf.fetchedAt < LIVE_MAX_AGE) return true;
+    var maxAge = maxAgeFor(sym);
+    if (inf.fetchedAt && now() - inf.fetchedAt < maxAge) return true;
     try {
       var ST = global.ST;
-      if (ST && ST.liveSource && ST.liveSource[sym] && now() - ST.liveSource[sym] < LIVE_MAX_AGE) return true;
+      if (ST && ST.liveSource && ST.liveSource[sym] && now() - ST.liveSource[sym] < maxAge) return true;
     } catch (e) {}
     return false;
   }
