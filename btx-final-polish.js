@@ -11,7 +11,7 @@
       (document.head || document.documentElement).appendChild(s);
     } catch (e) {}
   }
-  inject('xtb-price-align.js?v=1');
+  inject('xtb-price-align.js?v=2');
   inject('price-guard.js?v=3');
   inject('live-day-reset.js?v=1');
   inject('btx-discipline-loader.js?v=all2');
