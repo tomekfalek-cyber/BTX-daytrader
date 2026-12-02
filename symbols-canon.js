@@ -6,16 +6,16 @@
 (function (global) {
   'use strict';
   var LIST = [
-    { s: 'NVDA', n: 'NVIDIA', t: 'Akcja', b: 140, v: 0.0022, mkt: 'US', ccy: 'USD', xtb: 'NVDA.US', td: 'NVDA' },
+    { s: 'NVDA', n: 'NVIDIA', t: 'Akcja', b: 150, v: 0.0022, mkt: 'US', ccy: 'USD', xtb: 'NVDA.US', td: 'NVDA' },
     { s: 'ANT', n: 'Anthropic', t: 'Akcja', b: 83, v: 0.0035, mkt: 'US', ccy: 'USD', xtb: 'ANT.US', td: 'ANT' },
-    { s: 'TSLA', n: 'Tesla', t: 'Akcja', b: 250, v: 0.0024, mkt: 'US', ccy: 'USD', xtb: 'TSLA.US', td: 'TSLA' },
-    { s: 'META', n: 'Meta Platforms', t: 'Akcja', b: 580, v: 0.0018, mkt: 'US', ccy: 'USD', xtb: 'META.US', td: 'META' },
-    { s: 'AAPL', n: 'Apple', t: 'Akcja', b: 230, v: 0.0014, mkt: 'US', ccy: 'USD', xtb: 'AAPL.US', td: 'AAPL' },
-    { s: 'QQQ', n: 'Nasdaq 100 ETF', t: 'ETF', b: 480, v: 0.0012, mkt: 'US', ccy: 'USD', xtb: 'QQQ.US', td: 'QQQ' },
-    { s: 'SPY', n: 'S&P 500 ETF', t: 'ETF', b: 560, v: 0.0009, mkt: 'US', ccy: 'USD', xtb: 'SPY.US', td: 'SPY' },
-    { s: 'ASML', n: 'ASML Holding', t: 'Akcja', b: 1225, v: 0.0018, mkt: 'EU', ccy: 'EUR', xtb: 'ASML.NL', td: 'ASML', tdMic: 'XAMS' },
-    { s: 'SAP', n: 'SAP SE', t: 'Akcja', b: 220, v: 0.0015, mkt: 'EU', ccy: 'EUR', xtb: 'SAP.DE', td: 'SAP', tdMic: 'XETR' },
-    { s: 'SIE.DE', n: 'Siemens', t: 'Akcja', b: 180, v: 0.0014, mkt: 'EU', ccy: 'EUR', xtb: 'SIE.DE', td: 'SIE', tdMic: 'XETR' },
+    { s: 'TSLA', n: 'Tesla', t: 'Akcja', b: 410, v: 0.0024, mkt: 'US', ccy: 'USD', xtb: 'TSLA.US', td: 'TSLA' },
+    { s: 'META', n: 'Meta Platforms', t: 'Akcja', b: 645, v: 0.0018, mkt: 'US', ccy: 'USD', xtb: 'META.US', td: 'META' },
+    { s: 'AAPL', n: 'Apple', t: 'Akcja', b: 352, v: 0.0014, mkt: 'US', ccy: 'USD', xtb: 'AAPL.US', td: 'AAPL' },
+    { s: 'QQQ', n: 'Nasdaq 100 ETF', t: 'ETF', b: 660, v: 0.0012, mkt: 'US', ccy: 'USD', xtb: 'QQQ.US', td: 'QQQ' },
+    { s: 'SPY', n: 'S&P 500 ETF', t: 'ETF', b: 735, v: 0.0009, mkt: 'US', ccy: 'USD', xtb: 'SPY.US', td: 'SPY' },
+    { s: 'ASML', n: 'ASML Holding', t: 'Akcja', b: 1215, v: 0.0018, mkt: 'EU', ccy: 'EUR', xtb: 'ASML.NL', td: 'ASML', tdMic: 'XAMS' },
+    { s: 'SAP', n: 'SAP SE', t: 'Akcja', b: 188, v: 0.0015, mkt: 'EU', ccy: 'EUR', xtb: 'SAP.DE', td: 'SAP', tdMic: 'XETR' },
+    { s: 'SIE.DE', n: 'Siemens', t: 'Akcja', b: 258, v: 0.0014, mkt: 'EU', ccy: 'EUR', xtb: 'SIE.DE', td: 'SIE', tdMic: 'XETR' },
     { s: 'EURUSD', n: 'EUR/USD', t: 'FX', b: 1.08, v: 0.00035, mkt: 'FX', ccy: 'USD', xtb: 'EURUSD', td: 'EUR/USD' },
     { s: 'GBPUSD', n: 'GBP/USD', t: 'FX', b: 1.27, v: 0.0004, mkt: 'FX', ccy: 'USD', xtb: 'GBPUSD', td: 'GBP/USD' },
     { s: 'USDJPY', n: 'USD/JPY', t: 'FX', b: 150, v: 0.0004, mkt: 'FX', ccy: 'JPY', xtb: 'USDJPY', td: 'USD/JPY' }
