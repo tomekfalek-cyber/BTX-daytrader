@@ -1,11 +1,5 @@
 /**
- * Final polish:
- * - twarde koszty XTB przy open/close paper
- * - SKIP reason na liscie Sygnaly
- * - limit 1 pozycji na rodzine korelacji
- * - throttle UI (telefon)
- * - prostszy gate open (elite+hold juz sa)
- * - badge layout fix (nie zaslaniaj Auto / Wykonaj cykl)
+ * Final polish + boot live price engine
  */
 (function (global) {
   'use strict';
@@ -163,7 +157,7 @@
   else setTimeout(boot, 1000);
 })(typeof window !== 'undefined' ? window : globalThis);
 
-/* BTX badge layout fix — never cover top buttons */
+/* Badge layout fix */
 (function(){
   function moveBadges(){
     var style = document.getElementById('btx-badge-fix-style');
@@ -186,4 +180,13 @@
   setTimeout(moveBadges, 300);
   setTimeout(moveBadges, 1000);
   setTimeout(moveBadges, 3000);
+})();
+
+/* Load LIVE price engine (btx-live-truth) */
+(function(){
+  if (document.querySelector('script[src*="btx-boot-live"]')) return;
+  var s = document.createElement('script');
+  s.src = 'btx-boot-live.js?v=gp3';
+  s.async = false;
+  document.head.appendChild(s);
 })();
