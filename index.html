@@ -1,21 +1,163 @@
 <!DOCTYPE html>
-<html lang="pl"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>BTX DayTrader</title></head>
-<body style="background:#0A0D12;color:#e2e8f0;font-family:system-ui;padding:20px">
-<p id="st">Ładowanie BTX…</p>
+<html lang="pl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>BTX DayTrader — Akcje · ETF · FX</title>
+<link rel="stylesheet" href="styles.css">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#0A0D12;--bg2:#12161D;--bg3:#181D26;--line:rgba(255,255,255,.07);--tx:#EEF1F6;--tx2:#A8B1BF;--tx3:#707B8C;--red:#F0343F;--green:#34D399;--blue:#60A5FA}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--tx);font-family:Inter,system-ui,sans-serif;font-size:13px}
+.app{display:grid;grid-template-columns:220px 1fr;min-height:100vh}
+aside{background:#0E1117;border-right:1px solid var(--line);padding:16px 12px}
+.brand{font-weight:700;font-size:16px;margin-bottom:18px}.brand span{color:var(--red)}
+.nav button{display:block;width:100%;text-align:left;background:transparent;border:0;color:var(--tx2);padding:10px 12px;border-radius:10px;cursor:pointer;margin:2px 0}
+.nav button.on,.nav button:hover{background:rgba(240,52,63,.12);color:#fff}
+main{padding:16px 24px 48px}
+.topbar{display:flex;justify-content:space-between;align-items:center;margin-bottom:16px}
+.btn{background:linear-gradient(180deg,#F5434D,#D92934);color:#fff;border:0;border-radius:10px;padding:9px 16px;font-weight:600;cursor:pointer}
+.btn.ghost{background:var(--bg3);border:1px solid var(--line)}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px;margin-bottom:16px}
+.kpi{background:var(--bg2);border:1px solid var(--line);border-radius:12px;padding:12px 14px}
+.kpi .l{font-size:10px;color:var(--tx3);letter-spacing:.08em;text-transform:uppercase}
+.kpi .v{font-size:20px;font-weight:600;margin-top:4px}
+.pane{display:none}.pane.on{display:block}
+.card{background:var(--bg2);border:1px solid var(--line);border-radius:12px;padding:14px 16px;margin-bottom:12px}
+.card h2{margin:0 0 12px;font-size:11px;letter-spacing:.1em;color:var(--tx2);text-transform:uppercase}
+table{width:100%;border-collapse:collapse}th,td{padding:8px;border-bottom:1px solid var(--line);text-align:left;font-size:12px}
+th{color:var(--tx3);font-size:10px;letter-spacing:.08em}
+.badge{display:inline-block;padding:4px 10px;border-radius:99px;background:var(--bg3);font-size:11px}
+input,select{background:var(--bg3);border:1px solid var(--line);color:var(--tx);border-radius:8px;padding:8px 10px}
+canvas{width:100%;background:var(--bg3);border-radius:10px}
+#btx-live-truth-badge{position:fixed;bottom:10px;left:10px;z-index:10001}
+</style>
+</head>
+<body>
+<div class="app">
+<aside>
+  <div class="brand">BTX <span>DayTrader</span></div>
+  <div class="nav">
+    <button class="on" data-tab="desk">Pulpit</button>
+    <button data-tab="chart">Wykres</button>
+    <button data-tab="ai">Analiza</button>
+    <button data-tab="pos">Pozycje</button>
+    <button data-tab="sig">Sygnały</button>
+    <button data-tab="mkt">Rynek</button>
+    <button data-tab="bt">Backtest</button>
+    <button data-tab="log">Dziennik</button>
+    <button data-tab="cfg">Ustawienia</button>
+  </div>
+  <div style="margin-top:16px" class="badge" id="side-mode">● PAPER</div>
+</aside>
+<main>
+  <div class="topbar">
+    <div><h1 style="margin:0;font-size:18px">BTX DayTrader</h1><div style="color:var(--tx3);font-size:12px">Intraday · akcje, ETF, FX · paper</div></div>
+    <div>
+      <button class="btn" id="btn-cycle">▶ Wykonaj cykl</button>
+      <button class="btn ghost" id="btn-auto">⟳ Auto</button>
+      <button class="btn ghost" id="btn-reset">Reset</button>
+      <span class="badge" id="limit-badge">limit OK</span>
+    </div>
+  </div>
+  <div class="kpis">
+    <div class="kpi"><div class="l">Kapitał</div><div class="v" id="s-equity">—</div></div>
+    <div class="kpi"><div class="l">P&amp;L</div><div class="v" id="s-pnl">—</div></div>
+    <div class="kpi"><div class="l">Otwarte</div><div class="v" id="s-pos">0</div></div>
+    <div class="kpi"><div class="l">Win rate</div><div class="v" id="s-win">—</div></div>
+  </div>
+
+  <section class="pane on" id="pane-desk">
+    <div id="btx-skip-panel" class="card"><b>RADAR SYGNAŁÓW</b><div id="desk-radar">Ładowanie…</div></div>
+    <div class="card"><h2>Plan XTB (kopiuj ręcznie)</h2><div id="desk-plan">Brak otwartej propozycji</div></div>
+    <div class="card"><h2>Najlepsze sygnały</h2><div id="desk-sig"></div></div>
+    <div class="card"><h2>Rynek — skrót</h2><div id="desk-mkt"></div></div>
+    <div class="card"><h2>Krzywa kapitału</h2><canvas id="eq" height="180"></canvas></div>
+  </section>
+
+  <section class="pane" id="pane-chart">
+    <div class="card"><h2>Wykres 5m</h2>
+      <div style="margin-bottom:10px"><select id="chart-sym"></select> <span id="chart-info" style="color:var(--tx3);font-size:11px"></span></div>
+      <canvas id="candles" height="340"></canvas>
+    </div>
+  </section>
+
+  <section class="pane" id="pane-ai">
+    <div class="card"><h2>Analiza instrumentu</h2>
+      <select id="ai-sym"></select> <span class="badge" id="ai-verdict">—</span>
+      <div id="ai-body" style="margin-top:12px"></div>
+    </div>
+  </section>
+
+  <section class="pane" id="pane-pos">
+    <div class="card"><h2>Otwarte pozycje</h2><div id="tbl-pos"></div></div>
+    <div class="card"><h2>Zamknięte</h2><div id="tbl-closed"></div></div>
+  </section>
+
+  <section class="pane" id="pane-sig"><div class="card"><h2>Sygnały</h2><div id="tbl-sig"></div></div></section>
+  <section class="pane" id="pane-mkt"><div class="card"><h2>Instrumenty</h2><div id="tbl-mkt"></div></div></section>
+  <section class="pane" id="pane-bt"><div class="card"><h2>Backtest</h2><button class="btn ghost" id="btn-bt">Uruchom backtest</button><div id="bt-out" style="margin-top:10px;color:var(--tx3)">Kliknij, aby policzyć.</div></div></section>
+  <section class="pane" id="pane-log"><div class="card"><h2>Dziennik</h2><div id="log" class="log"></div></div></section>
+
+  <section class="pane" id="pane-cfg">
+    <div class="card"><h2>Ryzyko i dane</h2>
+      <div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:8px"><label>Ryzyko % <input id="set-risk" type="number" step="0.1" style="width:80px"></label>
+      <label>Max pozycji <input id="set-max" type="number" style="width:80px"></label>
+      <label>Kapitał <input id="set-cap" type="number" style="width:120px"></label></div>
+      <div style="margin:10px 0"><label>Twelve Data API key<br><input id="btx-tdkey-main" type="password" style="width:min(420px,100%)" placeholder="klucz Twelve Data"></label>
+      <button class="btn ghost" id="btn-test-td" style="margin-top:8px">Test dostawcy</button>
+      <span id="td-test-msg" style="margin-left:8px;font-size:12px"></span></div>
+      <button class="btn" id="btn-save-cfg">Zapisz ustawienia</button>
+    </div>
+  </section>
+</main>
+</div>
+
 <script>
-(async function(){
-  try {
-    var a = await (await fetch('index-p1.txt?v=truth3')).text();
-    var b = await (await fetch('index-p2.txt?v=truth3')).text();
-    var bin = Uint8Array.from(atob(a+b), function(c){ return c.charCodeAt(0); });
-    var ds = new DecompressionStream('gzip');
-    var stream = new Blob([bin]).stream().pipeThrough(ds);
-    var html = await new Response(stream).text();
-    document.open(); document.write(html); document.close();
-  } catch(e) {
-    document.getElementById('st').innerHTML = 'Błąd: '+e+' · spróbuj Ctrl+Shift+R';
+// Tab navigation (stable)
+(function(){
+  function show(tab){
+    document.querySelectorAll('.nav button').forEach(function(b){ b.classList.toggle('on', b.getAttribute('data-tab')===tab); });
+    document.querySelectorAll('.pane').forEach(function(p){ p.classList.toggle('on', p.id==='pane-'+tab); });
   }
+  document.querySelectorAll('.nav button').forEach(function(b){
+    b.addEventListener('click', function(){ show(b.getAttribute('data-tab')); });
+  });
+  window.__btxShowTab = show;
 })();
 </script>
-</body></html>
+
+<script src="symbols-canon.js?v=truth3"></script>
+<script src="live-prices.js?v=truth3"></script>
+<script src="btx-price-xtb.js?v=1"></script>
+<script src="strategy-pro.js?v=fix2"></script>
+<script src="btx-canon.js?v=pro10"></script>
+<script src="universe-pro.js?v=truth3"></script>
+<script src="eu-session.js"></script>
+<script src="live-hard-gate.js"></script>
+<script src="auto-180.js"></script>
+<script src="scan-countdown.js"></script>
+<script src="pro-desk.js"></script>
+<script src="settings-fix.js"></script>
+<script src="autonomy-pro.js?v=prolvl1"></script>
+<script src="trade-hero.js"></script>
+<script src="positions-fix.js?v=fin1"></script>
+<script src="btx-kernel.js?v=auto1"></script>
+<script src="btx-account-fix.js?v=mon2"></script>
+<script src="btx-capital-lock.js?v=mon2"></script>
+<script src="eod-flat-pro.js?v=mon2"></script>
+<script src="desk-minimal.js?v=prolvl1"></script>
+<script src="btx-master-tick.js?v=lvl1"></script>
+<script src="live-priority.js?v=lvl1"></script>
+<script src="xtb-costs-units.js?v=core1"></script>
+<script src="btx-entry-engine.js?v=radar2"></script>
+<script src="leverage-settings.js?v=lev1"></script>
+<script src="hold-discipline.js?v=pro10"></script>
+<script src="pro-elite-pack.js?v=pro10"></script>
+<script src="btx-final-polish.js?v=truth3"></script>
+<script src="btx-live-truth.js?v=truth3"></script>
+<script src="skip-reason-ui.js?v=radar2"></script>
+<script src="btx-edge-core.js?v=pro10"></script>
+<script src="btx-engine-singleton.js?v=pro10"></script>
+</body>
+</html>
