@@ -5,6 +5,7 @@
  * - limit 1 pozycji na rodzine korelacji
  * - throttle UI (telefon)
  * - prostszy gate open (elite+hold juz sa)
+ * - badge layout fix (nie zaslaniaj Auto / Wykonaj cykl)
  */
 (function (global) {
   'use strict';
@@ -15,16 +16,13 @@
     if (global.log) global.log(msg, c || 'i');
   }
 
-  // --- koszty ---
   function costPct(sym) {
     var mkt = 'US';
     try {
       var list = global.SYMBOLS || [];
       for (var i = 0; i < list.length; i++) if (list[i].s === sym) { mkt = list[i].mkt || 'US'; break; }
     } catch (e) {}
-    var map = {
-      US: 0.0007, EU: 0.0011, PL: 0.0015, FX: 0.0002
-    };
+    var map = { US: 0.0007, EU: 0.0011, PL: 0.0015, FX: 0.0002 };
     return map[mkt] != null ? map[mkt] : 0.0008;
   }
 
@@ -42,14 +40,6 @@
     log('Koszt wejscia XTB~ ' + sym + ' -' + c.toFixed(2), 'i');
   }
 
-  function applyCloseCost(sym, p, pnl) {
-    if (!p) return pnl;
-    var notional = Math.abs((p.entry || 0) * (p.qty || 0) * (p.rate || 1));
-    var c = notional * costPct(sym);
-    return (pnl || 0) - c - (p.openCost || 0);
-  }
-
-  // --- korelacja: max 1 na rodzine ---
   function family(sym) {
     if (/EURUSD|GBPUSD|USDJPY|XAU|GOLD|AUDUSD|USDCHF/.test(sym)) return 'FX_MAJOR';
     if (/AAPL|MSFT|GOOGL|AMZN|META|NVDA|TSLA|AMD|NFLX|ANTHROPIC|ANT/.test(sym)) return 'US_TECH';
@@ -69,7 +59,6 @@
     return false;
   }
 
-  // --- openPos gate ---
   function patchOpen() {
     if (typeof global.openPos !== 'function' || global.openPos.__polish) return;
     var prev = global.openPos;
@@ -97,7 +86,6 @@
     global.closePos = function (sym, why, px) {
       var ST = global.ST;
       var p = ST && ST.pos && ST.pos[sym];
-      // wstrzyknij koszt do logiki: zmniejsz equity po zamknieciu
       var r = prev.apply(this, arguments);
       try {
         if (p && ST && ST.closed && ST.closed[0] && ST.closed[0].sym === sym) {
@@ -111,18 +99,14 @@
     global.closePos.__polishCost = true;
   }
 
-  // --- SKIP na liscie sygnalow ---
   function patchSignalsTable() {
     var host = document.getElementById('tbl-sig') || document.getElementById('desk-sig');
     if (!host) return;
     if (host.dataset.polishSkip === '1') return;
-    // MutationObserver: dopisz powod SKIP do wierszy
     var obs = new MutationObserver(function () {
       try {
         var ST = global.ST;
         if (!ST || !ST.sig) return;
-        var rows = host.querySelectorAll('tr, .sig-row, [data-sym]');
-        // prostsza metoda: dolacz box
         var box = document.getElementById('btx-sig-skip-box');
         if (!box) {
           box = document.createElement('div');
@@ -155,7 +139,6 @@
     host.dataset.polishSkip = '1';
   }
 
-  // --- UI throttle ---
   var lastHeavy = 0;
   function throttleUI() {
     var now = Date.now();
@@ -179,3 +162,28 @@
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', function () { setTimeout(boot, 1000); });
   else setTimeout(boot, 1000);
 })(typeof window !== 'undefined' ? window : globalThis);
+
+/* BTX badge layout fix — never cover top buttons */
+(function(){
+  function moveBadges(){
+    var style = document.getElementById('btx-badge-fix-style');
+    if(!style){
+      style = document.createElement('style');
+      style.id = 'btx-badge-fix-style';
+      style.textContent = '#btx-usd-badge,#btx-finance-badge{top:auto!important;bottom:52px!important;right:12px!important;left:auto!important;z-index:9990!important;max-width:260px!important}#btx-finance-badge{bottom:92px!important}';
+      document.head.appendChild(style);
+    }
+    ['btx-usd-badge','btx-finance-badge'].forEach(function(id){
+      var el = document.getElementById(id);
+      if(!el) return;
+      el.style.setProperty('top','auto','important');
+      el.style.setProperty('bottom', id.indexOf('finance')>=0 ? '92px' : '52px', 'important');
+      el.style.setProperty('right','12px','important');
+      el.style.setProperty('left','auto','important');
+    });
+  }
+  setInterval(moveBadges, 1500);
+  setTimeout(moveBadges, 300);
+  setTimeout(moveBadges, 1000);
+  setTimeout(moveBadges, 3000);
+})();
