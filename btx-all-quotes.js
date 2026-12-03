@@ -9,7 +9,7 @@
   global.__BTX_ALL_QUOTES_V1__ = true;
 
   var SPEC = {
-    'NVDA':   { td: 'NVDA', exchange: 'NASDAQ', yahoo: 'NVDA',    ccy: 'USD', mkt: 'US', min: 80,   max: 250,  seed: 150,  dig: 2 },
+    'NVDA':   { td: 'NVDA', exchange: 'NASDAQ', yahoo: 'NVDA',    ccy: 'USD', mkt: 'US', min: 80,   max: 250,  seed: 152,  dig: 2 },
     'ANT':    { td: 'ANT',  exchange: 'NASDAQ', yahoo: 'ANT',     ccy: 'USD', mkt: 'US', min: 10,   max: 200,  seed: 83,   dig: 2 },
     'TSLA':   { td: 'TSLA', exchange: 'NASDAQ', yahoo: 'TSLA',    ccy: 'USD', mkt: 'US', min: 150,  max: 600,  seed: 410,  dig: 2 },
     'META':   { td: 'META', exchange: 'NASDAQ', yahoo: 'META',    ccy: 'USD', mkt: 'US', min: 300,  max: 900,  seed: 645,  dig: 2 },
@@ -18,7 +18,7 @@
     'SPY':    { td: 'SPY',  exchange: 'NYSE',   yahoo: 'SPY',     ccy: 'USD', mkt: 'US', min: 400,  max: 900,  seed: 735,  dig: 2 },
     'ASML':   { td: 'ASML', mic: 'XAMS',        yahoo: 'ASML.AS', ccy: 'EUR', mkt: 'EU', min: 1000, max: 2000, seed: 1215, dig: 2 },
     'SAP':    { td: 'SAP',  mic: 'XETR',        yahoo: 'SAP.DE',  ccy: 'EUR', mkt: 'EU', min: 150,  max: 280,  seed: 188,  dig: 2 },
-    'SIE.DE': { td: 'SIE',  mic: 'XETR',        yahoo: 'SIE.DE',  ccy: 'EUR', mkt: 'EU', min: 220,  max: 320,  seed: 258,  dig: 2 },
+    'SIE.DE': { td: 'SIE',  mic: 'XETR',        yahoo: 'SIE.DE',  ccy: 'EUR', mkt: 'EU', min: 220,  max: 320,  seed: 264,  dig: 2 },
     'EURUSD': { td: 'EUR/USD',                  yahoo: 'EURUSD=X',ccy: 'USD', mkt: 'FX', min: 0.9,  max: 1.3,  seed: 1.08, dig: 5 },
     'GBPUSD': { td: 'GBP/USD',                  yahoo: 'GBPUSD=X',ccy: 'USD', mkt: 'FX', min: 1.05, max: 1.5,  seed: 1.27, dig: 5 },
     'USDJPY': { td: 'USD/JPY',                  yahoo: 'USDJPY=X',ccy: 'JPY', mkt: 'FX', min: 100,  max: 180,  seed: 150,  dig: 3 }
