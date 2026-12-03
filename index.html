@@ -62,7 +62,7 @@ canvas{width:100%;background:var(--bg3);border-radius:10px}
   </div>
   <div class="kpis">
     <div class="kpi"><div class="l">Kapitał</div><div class="v" id="s-equity">—</div></div>
-    <div class="kpi"><div class="l">P&amp;L</div><div class="v" id="s-pnl">—</div></div>
+    <div class="kpi"><div class="l">P&L</div><div class="v" id="s-pnl">—</div></div>
     <div class="kpi"><div class="l">Otwarte</div><div class="v" id="s-pos">0</div></div>
     <div class="kpi"><div class="l">Win rate</div><div class="v" id="s-win">—</div></div>
   </div>
@@ -114,7 +114,6 @@ canvas{width:100%;background:var(--bg3);border-radius:10px}
 </div>
 
 <script>
-// Tab navigation (stable)
 (function(){
   function show(tab){
     document.querySelectorAll('.nav button').forEach(function(b){ b.classList.toggle('on', b.getAttribute('data-tab')===tab); });
@@ -127,12 +126,12 @@ canvas{width:100%;background:var(--bg3);border-radius:10px}
 })();
 </script>
 
-<script src="symbols-canon.js?v=truth3"></script>
-<script src="live-prices.js?v=truth3"></script>
+<script src="symbols-canon.js?v=truth4"></script>
+<script src="live-prices.js?v=truth4"></script>
 <script src="btx-price-xtb.js?v=1"></script>
 <script src="strategy-pro.js?v=fix2"></script>
 <script src="btx-canon.js?v=pro10"></script>
-<script src="universe-pro.js?v=truth3"></script>
+<script src="universe-pro.js?v=truth4"></script>
 <script src="eu-session.js"></script>
 <script src="live-hard-gate.js"></script>
 <script src="auto-180.js"></script>
@@ -154,8 +153,8 @@ canvas{width:100%;background:var(--bg3);border-radius:10px}
 <script src="leverage-settings.js?v=lev1"></script>
 <script src="hold-discipline.js?v=pro10"></script>
 <script src="pro-elite-pack.js?v=pro10"></script>
-<script src="btx-final-polish.js?v=truth3"></script>
-<script src="btx-live-truth.js?v=truth3"></script>
+<script src="btx-final-polish.js?v=truth4"></script>
+<script src="btx-live-truth.js?v=truth4"></script>
 <script src="skip-reason-ui.js?v=radar2"></script>
 <script src="btx-edge-core.js?v=pro10"></script>
 <script src="btx-engine-singleton.js?v=pro10"></script>
