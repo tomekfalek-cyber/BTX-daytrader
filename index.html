@@ -3,22 +3,31 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>BTX DayTrader — restoring full UI…</title>
-<style>body{background:#0A0D12;color:#EEF1F6;font-family:system-ui;padding:40px;text-align:center} .ok{color:#34D399}</style>
+<title>BTX DayTrader</title>
+<style>
+#btx-usd-badge, #btx-finance-badge {
+  top: auto !important;
+  bottom: 52px !important;
+  right: 12px !important;
+  z-index: 9990 !important;
+  max-width: 260px !important;
+}
+#btx-finance-badge { bottom: 92px !important; }
+</style>
 </head>
 <body>
-<h1>BTX DayTrader</h1>
-<p id="msg">Przywracam pełny dashboard z działającej wersji…</p>
+<p style="color:#94a3b8;font-family:system-ui;padding:24px">Ładowanie pełnego pulpitu BTX…</p>
 <script>
 (async function(){
-  const msg = document.getElementById('msg');
   try {
-    // Good full UI from before the truncate
-    const r = await fetch('https://raw.githubusercontent.com/tomekfalek-cyber/BTX-daytrader/968db2e37e/index.html');
+    const r = await fetch('https://raw.githubusercontent.com/tomekfalek-cyber/BTX-daytrader/968db2e37e/index.html?v=1');
     if (!r.ok) throw new Error('HTTP ' + r.status);
     let html = await r.text();
-    // Inject Live Truth at the end
     const inject = `
+<style>
+#btx-usd-badge,#btx-finance-badge{top:auto!important;bottom:52px!important;right:12px!important;z-index:9990!important;max-width:260px!important}
+#btx-finance-badge{bottom:92px!important}
+</style>
 <script src="btx-all-quotes.js?v=truth5"><\/script>
 <script src="btx-finance-guard.js?v=truth5"><\/script>
 <script src="btx-usd-display.js?v=truth5"><\/script>
@@ -32,13 +41,26 @@
 <script src="btx-price-xtb.js?v=1"><\/script>
 <script src="btx-live-truth.js?v=truth5"><\/script>
 <script src="btx-final-polish.js?v=truth5"><\/script>
+<script>
+(function(){
+  function moveBadges(){
+    var u=document.getElementById('btx-usd-badge');
+    var f=document.getElementById('btx-finance-badge');
+    if(u){u.style.top='auto';u.style.bottom='52px';u.style.right='12px';u.style.zIndex='9990';}
+    if(f){f.style.top='auto';f.style.bottom='92px';f.style.right='12px';f.style.zIndex='9989';}
+  }
+  setInterval(moveBadges,2000);
+  setTimeout(moveBadges,500);
+  setTimeout(moveBadges,1500);
+})();
+<\/script>
 `;
-    html = html.replace('</body>', inject + '</body>').replace('</html>', '');
+    html = html.replace('</body>', inject + '</body>');
     document.open();
     document.write(html);
     document.close();
   } catch (e) {
-    msg.innerHTML = '<span style="color:#F0343F">Błąd przywracania: ' + e.message + '</span><br>Odśwież lub otwórz <a href="https://raw.githubusercontent.com/tomekfalek-cyber/BTX-daytrader/968db2e37e/index.html" style="color:#60A5FA">raw pełny index</a>';
+    document.body.innerHTML = '<p style="color:#f87171;font-family:system-ui;padding:24px">Błąd ładowania UI: ' + e.message + '</p>';
   }
 })();
 </script>
