@@ -1,4 +1,4 @@
-/** BTX final polish + loaders — live-truth na końcu = autorytatywne ceny */
+/** BTX final polish + loaders — live-truth v4 last */
 (function (global) {
   'use strict';
   if (global.__BTX_FINAL_POLISH__) return;
@@ -11,17 +11,13 @@
       (document.head || document.documentElement).appendChild(s);
     } catch (e) {}
   }
-  inject('btx-all-quotes.js?v=truth3');
-  inject('btx-finance-guard.js?v=truth3');
-  inject('btx-usd-display.js?v=truth3');
-  inject('btx-capital-lock.js?v=truth3');
-  inject('chart-live.js?v=truth3');
-  inject('xtb-price-align.js?v=truth3');
-  inject('price-guard.js?v=truth3');
-  inject('live-day-reset.js?v=truth3');
-  inject('btx-discipline-loader.js?v=truth3');
-  inject('live-eu-listing-fix.js?v=truth3');
-  inject('btx-unify.js?v=truth3');
-  // OSTATNI — nadpisuje wszystko, jedno źródło prawdy
-  inject('btx-live-truth.js?v=truth3');
+  inject('btx-all-quotes.js?v=truth4');
+  inject('btx-finance-guard.js?v=truth4');
+  inject('btx-usd-display.js?v=truth4');
+  inject('chart-live.js?v=truth4');
+  inject('xtb-price-align.js?v=truth4');
+  inject('price-guard.js?v=truth4');
+  inject('live-eu-listing-fix.js?v=truth4');
+  inject('btx-unify.js?v=truth4');
+  inject('btx-live-truth.js?v=truth4');
 })(typeof window !== 'undefined' ? window : globalThis);
