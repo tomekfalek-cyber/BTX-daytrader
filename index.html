@@ -1,2 +1,21 @@
-<!DOCTYPE html><html lang="pl"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>BTX DayTrader RESTORE MARKER</title></head><body><script src="btx-final-polish.js?v=truth3"></script><script src="btx-live-truth.js?v=truth3"></script><p>If you see this, full restore failed - contact. Loading modules...</p><script>location.replace('https://tomekfalek-cyber.github.io/BTX-daytrader/');</script></body></html>
+<!DOCTYPE html>
+<html lang="pl"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>BTX DayTrader</title></head>
+<body style="background:#0A0D12;color:#e2e8f0;font-family:system-ui;padding:20px">
+<p id="st">Ładowanie BTX…</p>
+<script>
+(async function(){
+  try {
+    var a = await (await fetch('index-p1.txt?v=truth3')).text();
+    var b = await (await fetch('index-p2.txt?v=truth3')).text();
+    var bin = Uint8Array.from(atob(a+b), function(c){ return c.charCodeAt(0); });
+    var ds = new DecompressionStream('gzip');
+    var stream = new Blob([bin]).stream().pipeThrough(ds);
+    var html = await new Response(stream).text();
+    document.open(); document.write(html); document.close();
+  } catch(e) {
+    document.getElementById('st').innerHTML = 'Błąd: '+e+' · spróbuj Ctrl+Shift+R';
+  }
+})();
+</script>
+</body></html>
