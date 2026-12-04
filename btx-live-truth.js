@@ -1,11 +1,13 @@
 /**
- * BTX Live Truth v4 — aktualne ceny i świece 5m dla KAŻDEGO instrumentu.
- * Źródła: Twelve Data → Yahoo (direct + proxy.cors.dev) → last-good/seed.
+ * BTX Live Truth v5 — aktualne ceny + backoff budżetu zapytań.
+ * EU zostaje (sesja europejska).
+ * Źródła: Twelve → Yahoo (proxy.cors.dev) → last-good → seed.
+ * Backoff: instrumenty które nie odpowiadają są odpytywane rzadziej.
  */
 (function (global) {
   'use strict';
-  if (global.__BTX_LIVE_TRUTH_V4__) return;
-  global.__BTX_LIVE_TRUTH_V4__ = true;
+  if (global.__BTX_LIVE_TRUTH_V5__) return;
+  global.__BTX_LIVE_TRUTH_V5__ = true;
 
   var SPEC = {
     NVDA:    { td: 'NVDA',   exchange: 'NASDAQ', yahoo: 'NVDA',     ccy: 'USD', mkt: 'US', min: 80,    max: 250,  seed: 152,   dig: 2 },
@@ -25,8 +27,12 @@
   SPEC.SIE = SPEC['SIE.DE'];
 
   var Q = {};
-  var LS_KEY = 'btx_live_truth_v4';
+  var FAILS = {};
+  var TD_BUDGET = { used: 0, window: 0, maxPerWindow: 36, windowMs: 15 * 60 * 1000 };
+  var LS_KEY = 'btx_live_truth_v5';
   var busy = false;
+  var lastFull = 0;
+  var rotateOffset = 0;
 
   function now() { return Date.now(); }
   function dig(sym) { var s = SPEC[sym]; return s ? s.dig : 2; }
@@ -50,7 +56,9 @@
     try {
       var out = {};
       Object.keys(Q).forEach(function (k) {
-        if (Q[k] && Q[k].live && sane(k, Q[k].px)) out[k] = { px: Q[k].px, ccy: Q[k].ccy, src: Q[k].src, at: Q[k].at, live: true };
+        if (Q[k] && sane(k, Q[k].px)) {
+          out[k] = { px: Q[k].px, ccy: Q[k].ccy, src: Q[k].src, at: Q[k].at, live: !!Q[k].live };
+        }
       });
       localStorage.setItem(LS_KEY, JSON.stringify(out));
     } catch (e) {}
@@ -82,9 +90,39 @@
     return '';
   }
 
+  function tdBudgetOk() {
+    var t = now();
+    if (t - TD_BUDGET.window > TD_BUDGET.windowMs) {
+      TD_BUDGET.used = 0;
+      TD_BUDGET.window = t;
+    }
+    return TD_BUDGET.used < TD_BUDGET.maxPerWindow;
+  }
+  function tdBudgetSpend() { TD_BUDGET.used++; }
+
+  function failInfo(sym) {
+    if (!FAILS[sym]) FAILS[sym] = { n: 0, lastFail: 0, cooldownUntil: 0 };
+    return FAILS[sym];
+  }
+  function markFail(sym) {
+    var f = failInfo(sym);
+    f.n = Math.min(12, (f.n || 0) + 1);
+    f.lastFail = now();
+    var sec = Math.min(20 * 60, 30 * Math.pow(2, Math.max(0, f.n - 1)));
+    f.cooldownUntil = now() + sec * 1000;
+  }
+  function markOk(sym) {
+    var f = failInfo(sym);
+    f.n = 0;
+    f.cooldownUntil = 0;
+  }
+  function inCooldown(sym) {
+    return now() < (failInfo(sym).cooldownUntil || 0);
+  }
+
   async function fetchJson(url, timeoutMs) {
     var ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
-    var t = ctrl ? setTimeout(function () { try { ctrl.abort(); } catch (e) {} }, timeoutMs || 9000) : null;
+    var t = ctrl ? setTimeout(function () { try { ctrl.abort(); } catch (e) {} }, timeoutMs || 8000) : null;
     try {
       var r = await fetch(url, {
         mode: 'cors', credentials: 'omit', cache: 'no-store',
@@ -142,7 +180,7 @@
     if (!s || !s.yahoo) return null;
     var urls = yahooUrls(s.yahoo, withBars);
     for (var i = 0; i < urls.length; i++) {
-      var j = await fetchJson(urls[i], 8000);
+      var j = await fetchJson(urls[i], 7000);
       var p = parseYahoo(j);
       if (!p || !sane(sym, p.px)) continue;
       return { px: p.px, ccy: s.ccy, src: i < 2 ? 'yahoo' : 'yahoo-proxy', bars: p.bars };
@@ -151,8 +189,10 @@
   }
 
   async function fromTwelveQuote(sym) {
+    if (!tdBudgetOk()) return null;
     var s = SPEC[sym]; if (!s) return null;
     var key = getTdKey(); if (!key) return null;
+    tdBudgetSpend();
     var url = 'https://api.twelvedata.com/quote?symbol=' + encodeURIComponent(s.td) + '&apikey=' + encodeURIComponent(key);
     if (s.mic) url += '&mic_code=' + encodeURIComponent(s.mic);
     else if (s.exchange) url += '&exchange=' + encodeURIComponent(s.exchange);
@@ -165,8 +205,10 @@
   }
 
   async function fromTwelveSeries(sym) {
+    if (!tdBudgetOk()) return null;
     var s = SPEC[sym]; if (!s) return null;
     var key = getTdKey(); if (!key) return null;
+    tdBudgetSpend();
     var url = 'https://api.twelvedata.com/time_series?symbol=' + encodeURIComponent(s.td) +
       '&interval=5min&outputsize=80&apikey=' + encodeURIComponent(key);
     if (s.mic) url += '&mic_code=' + encodeURIComponent(s.mic);
@@ -192,8 +234,9 @@
   function applyPrice(sym, data) {
     if (!data || !sane(sym, data.px)) return false;
     var s = SPEC[sym];
+    var live = data.src !== 'seed' && data.src !== 'last-good';
     Q[sym] = {
-      px: data.px, ccy: data.ccy || s.ccy, src: data.src, at: now(), live: true,
+      px: data.px, ccy: data.ccy || s.ccy, src: data.src, at: now(), live: live,
       bars: data.bars || (Q[sym] && Q[sym].bars) || null
     };
     try {
@@ -212,37 +255,76 @@
   }
 
   async function refreshOne(sym) {
-    var s = SPEC[sym]; if (!s) return;
+    var s = SPEC[sym]; if (!s) return false;
+    if (inCooldown(sym)) return false;
+
     var key = getTdKey();
-    var chain = key
-      ? [function () { return fromTwelveSeries(sym); }, function () { return fromTwelveQuote(sym); }, function () { return fromYahoo(sym, true); }, function () { return fromYahoo(sym, false); }]
-      : [function () { return fromYahoo(sym, true); }, function () { return fromYahoo(sym, false); }];
+    var chain;
+    if (key && tdBudgetOk()) {
+      chain = [
+        function () { return fromTwelveSeries(sym); },
+        function () { return fromTwelveQuote(sym); },
+        function () { return fromYahoo(sym, true); },
+        function () { return fromYahoo(sym, false); }
+      ];
+    } else {
+      chain = [
+        function () { return fromYahoo(sym, true); },
+        function () { return fromYahoo(sym, false); }
+      ];
+    }
+
     for (var i = 0; i < chain.length; i++) {
       try {
         var d = await chain[i]();
         if (d && applyPrice(sym, d)) {
+          markOk(sym);
           if (global.log) global.log('TRUTH ' + sym + ' = ' + d.px.toFixed(dig(sym)) + ' ' + s.ccy + ' [' + d.src + ']', 'i');
-          return;
+          return true;
         }
       } catch (e) {}
     }
-    if (!Q[sym] || !sane(sym, Q[sym].px)) {
-      Q[sym] = { px: s.seed, ccy: s.ccy, src: 'seed', at: now(), live: false, bars: null };
+
+    if (Q[sym] && sane(sym, Q[sym].px) && now() - (Q[sym].at || 0) < 24 * 60 * 60 * 1000) {
+      Q[sym].src = Q[sym].src === 'seed' ? 'seed' : 'last-good';
+      Q[sym].live = false;
+      markFail(sym);
+      return false;
     }
+    Q[sym] = { px: s.seed, ccy: s.ccy, src: 'seed', at: now(), live: false, bars: null };
+    markFail(sym);
+    if (global.log) global.log('TRUTH ' + sym + ': brak LIVE — seed ' + s.seed, 'r');
+    return false;
   }
 
   async function refreshAll() {
-    if (busy) return;
+    if (busy || document.hidden) return;
+    if (now() - lastFull < 25000) return;
     busy = true;
+    lastFull = now();
     try {
       var order = Object.keys(SPEC).filter(function (k) { return k !== 'SIE'; });
-      for (var i = 0; i < order.length; i++) {
-        await refreshOne(order[i]);
-        await new Promise(function (r) { setTimeout(r, 120); });
+      rotateOffset = (rotateOffset + 1) % order.length;
+      var rotated = order.slice(rotateOffset).concat(order.slice(0, rotateOffset));
+      rotated.sort(function (a, b) {
+        var ca = inCooldown(a) ? 1 : 0;
+        var cb = inCooldown(b) ? 1 : 0;
+        if (ca !== cb) return ca - cb;
+        var ta = (Q[a] && Q[a].at) || 0;
+        var tb = (Q[b] && Q[b].at) || 0;
+        return ta - tb;
+      });
+
+      for (var i = 0; i < rotated.length; i++) {
+        if (inCooldown(rotated[i])) continue;
+        await refreshOne(rotated[i]);
+        await new Promise(function (r) { setTimeout(r, 200); });
       }
       saveCache();
       badge();
-    } finally { busy = false; }
+    } finally {
+      busy = false;
+    }
   }
 
   function badge() {
@@ -250,7 +332,7 @@
     if (!el) {
       el = document.createElement('div');
       el.id = 'btx-live-truth-badge';
-      el.style.cssText = 'position:fixed;bottom:10px;left:10px;z-index:10001;padding:8px 10px;border-radius:8px;font-size:10px;background:rgba(15,23,42,.96);border:1px solid rgba(52,211,153,.5);color:#e2e8f0;max-width:440px;max-height:42vh;overflow:auto;line-height:1.4';
+      el.style.cssText = 'position:fixed;bottom:10px;right:10px;z-index:10001;padding:8px 10px;border-radius:8px;font-size:10px;background:rgba(15,23,42,.96);border:1px solid rgba(52,211,153,.5);color:#e2e8f0;max-width:360px;max-height:40vh;overflow:auto;line-height:1.35';
       document.body.appendChild(el);
     }
     var rows = [];
@@ -258,18 +340,22 @@
     Object.keys(SPEC).filter(function (k) { return k !== 'SIE'; }).forEach(function (sym) {
       var s = SPEC[sym];
       var q = Q[sym];
-      if (q && q.live && now() - q.at < 45 * 60 * 1000) {
+      var f = failInfo(sym);
+      var cd = inCooldown(sym) ? ' cd' + Math.round((f.cooldownUntil - now()) / 1000) + 's' : '';
+      if (q && q.live && now() - q.at < 20 * 60 * 1000) {
         liveN++;
         rows.push('<span style="color:#86efac">' + sym + '</span> ' + q.px.toFixed(s.dig) + ' ' + s.ccy +
-          ' <span style="color:#64748b">' + (q.src || '') + '</span>');
+          ' <span style="color:#64748b">' + (q.src || '') + cd + '</span>');
+      } else if (q && q.src === 'last-good') {
+        rows.push('<span style="color:#fbbf24">' + sym + '</span> ' + q.px.toFixed(s.dig) + ' stale' + cd);
       } else {
-        rows.push('<span style="color:#f87171">' + sym + '</span> seed ' + s.seed + ' <span style="color:#f87171">NO LIVE</span>');
+        rows.push('<span style="color:#f87171">' + sym + '</span> seed ' + s.seed + cd);
       }
     });
     var hasKey = !!getTdKey();
-    el.innerHTML = '<b style="color:#6ee7b7">BTX LIVE TRUTH</b> ' + liveN + '/13' +
-      (hasKey ? '' : ' · TD brak klucza') + '<br>' + rows.join('<br>') +
-      '<br><span style="color:#94a3b8">ASML≈1226€ · SIE≈265€ · SAP≈187€ · NVDA≈152$</span>';
+    el.innerHTML = '<b style="color:#6ee7b7">BTX LIVE TRUTH v5</b> ' + liveN + '/13' +
+      (hasKey ? ' · TD ' + TD_BUDGET.used + '/' + TD_BUDGET.maxPerWindow : ' · TD brak klucza') +
+      '<br>' + rows.join('<br>');
   }
 
   function forceSeeds() {
@@ -284,23 +370,36 @@
   }
 
   function patchLast() {
-    if (typeof global.last !== 'function' || global.last.__truth) return;
+    if (typeof global.last !== 'function' || global.last.__truth5) return;
     var prev = global.last;
     global.last = function (sym) {
       var q = Q[sym] || (sym === 'SIE' ? Q['SIE.DE'] : null);
       if (q && sane(sym, q.px)) {
-        return { t: q.at || now(), o: q.px, h: q.px, l: q.px, c: q.px, v: 0, live: !!q.live };
+        return { t: q.at || now(), o: q.px, h: q.px, l: q.px, c: q.px, v: 0, live: !!q.live, src: q.src };
       }
       return prev ? prev.apply(this, arguments) : null;
     };
-    global.last.__truth = true;
+    global.last.__truth5 = true;
   }
 
   global.BTX_LIVE_TRUTH = {
     refresh: refreshAll,
-    get: function (sym) { return Q[sym] || null; },
+    refreshOne: refreshOne,
+    get: function (sym) { return Q[sym] || (sym === 'SIE' ? Q['SIE.DE'] : null); },
+    isLive: function (sym) {
+      var q = Q[sym] || (sym === 'SIE' ? Q['SIE.DE'] : null);
+      return !!(q && q.live && now() - q.at < 20 * 60 * 1000 && sane(sym, q.px));
+    },
+    price: function (sym) {
+      var q = Q[sym] || (sym === 'SIE' ? Q['SIE.DE'] : null);
+      if (q && sane(sym, q.px)) return q.px;
+      var s = SPEC[sym]; return s ? s.seed : null;
+    },
     Q: Q,
-    SPEC: SPEC
+    SPEC: SPEC,
+    FAILS: FAILS,
+    getTdKey: getTdKey,
+    tdBudget: function () { return { used: TD_BUDGET.used, max: TD_BUDGET.maxPerWindow }; }
   };
 
   loadCache();
@@ -308,13 +407,17 @@
   patchLast();
   badge();
 
-  if (document.readyState === 'loading') {
-    document.addEventListener('DOMContentLoaded', function () {
-      setTimeout(function () { forceSeeds(); patchLast(); refreshAll(); }, 800);
-    });
-  } else {
-    setTimeout(function () { forceSeeds(); patchLast(); refreshAll(); }, 800);
+  function boot() {
+    forceSeeds();
+    patchLast();
+    setTimeout(function () { refreshAll(); }, 700);
   }
-  setInterval(refreshAll, 90 * 1000);
-  setInterval(badge, 15 * 1000);
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', function () { setTimeout(boot, 300); });
+  } else {
+    setTimeout(boot, 300);
+  }
+  setInterval(function () { if (!document.hidden) refreshAll(); }, 80 * 1000);
+  setInterval(badge, 12 * 1000);
 })(typeof window !== 'undefined' ? window : globalThis);
