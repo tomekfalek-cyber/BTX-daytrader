@@ -144,7 +144,7 @@
   async function fetchTwelve(sym) {
     var key = getKey();
     if (!key) {
-      info[sym] = Object.assign(info[sym] || {}, { ok: false, err: 'brak klucza Twelve', errAt: now() });
+      info[sym] = Object.assign(info[sym] || {}, { ok: false, err: 'brak klucza Twelve', errAt: now(), errN: ((info[sym] && info[sym].errN) || 0) + 1 });
       throw new Error('Brak klucza Twelve Data (Ustawienia)');
     }
     var cur = info[sym];
@@ -165,7 +165,7 @@
       var r = await fetch(url);
       j = await r.json();
     } catch (e) {
-      info[sym] = Object.assign(info[sym] || {}, { ok: false, err: 'siec: ' + (e.message || e), errAt: now() });
+      info[sym] = Object.assign(info[sym] || {}, { ok: false, err: 'siec: ' + (e.message || e), errAt: now(), errN: ((info[sym] && info[sym].errN) || 0) + 1 });
       throw e;
     }
     if (!j || j.status === 'error' || !j.values || !j.values.length) {
@@ -173,13 +173,13 @@
       var code = j && j.code;
       if (code === 429 || /run out of API credits|per minute/i.test(msg)) cooldownUntil = now() + 65000;
       var permanent = code === 400 || code === 401 || code === 403 || code === 404 || /plan|symbol|not found|exchange/i.test(msg);
-      info[sym] = Object.assign(info[sym] || {}, { ok: false, err: msg, errAt: now(), permanent: permanent && code !== 429 });
+      info[sym] = Object.assign(info[sym] || {}, { ok: false, err: msg, errAt: now(), errN: ((info[sym] && info[sym].errN) || 0) + 1, permanent: permanent && code !== 429 });
       slog('Twelve [' + sym + ']: ' + msg, 'r');
       throw new Error('Twelve [' + sym + ']: ' + msg);
     }
     if (p.expectCcy && j.meta && j.meta.currency && String(j.meta.currency).toUpperCase() !== String(p.expectCcy).toUpperCase()) {
       var ccyMsg = 'zly listing: currency=' + j.meta.currency + ' (oczekiwano ' + p.expectCcy + ', mic=' + (p.mic || p.exchange || '?') + ')';
-      info[sym] = Object.assign(info[sym] || {}, { ok: false, err: ccyMsg, errAt: now(), permanent: false });
+      info[sym] = Object.assign(info[sym] || {}, { ok: false, err: ccyMsg, errAt: now(), errN: ((info[sym] && info[sym].errN) || 0) + 1, permanent: false });
       slog('Twelve [' + sym + ']: ' + ccyMsg, 'r');
       throw new Error('Twelve [' + sym + ']: ' + ccyMsg);
     }
@@ -190,12 +190,12 @@
       if (isFinite(b.t) && b.o > 0 && b.h > 0 && b.l > 0 && b.c > 0) bars.push(b);
     }
     if (bars.length < 20) {
-      info[sym] = Object.assign(info[sym] || {}, { ok: false, err: 'za malo swiec (' + bars.length + ')', errAt: now() });
+      info[sym] = Object.assign(info[sym] || {}, { ok: false, err: 'za malo swiec (' + bars.length + ')', errAt: now(), errN: ((info[sym] && info[sym].errN) || 0) + 1 });
       throw new Error('Twelve [' + sym + ']: za malo swiec');
     }
     if (p.expectCcy === 'EUR' && bars[bars.length - 1].c > 0 && bars[bars.length - 1].c < 400 && /ASML|SAP|SIE/.test(sym)) {
       var lowMsg = 'podejrzana cena ' + bars[bars.length - 1].c + ' (zly listing? oczekiwano XAMS/XETR EUR)';
-      info[sym] = Object.assign(info[sym] || {}, { ok: false, err: lowMsg, errAt: now(), permanent: false });
+      info[sym] = Object.assign(info[sym] || {}, { ok: false, err: lowMsg, errAt: now(), errN: ((info[sym] && info[sym].errN) || 0) + 1, permanent: false });
       slog('Twelve [' + sym + ']: ' + lowMsg, 'r');
       throw new Error('Twelve [' + sym + ']: ' + lowMsg);
     }
@@ -273,7 +273,7 @@
   // Popyt: 13 instrumentów co 5 min w godzinach sesji ≈ 1300 odświeżeń/dobę, a limit Twelve (free) to 800 zapytań. Przy stałych 5 min budżet
   // kończył się po ok. 3 h i do północy UTC ceny stały ("nieaktualne"). Teraz interwał rośnie tak, by budżet starczył do końca ostatniej sesji.
   var BASE_MIN = 5, RESERVE = 40, MAX_REFRESH_MS = 30 * 60000;
-  var SESS_WAW = { US: [930, 1320], EU: [540, 1050], FX: [480, 1260] };   // minuty czasu warszawskiego (jak w btx-core / testach)
+  var SESS_WAW = { US: [930, 1320], EU: [540, 1060], FX: [480, 1260] };   // minuty czasu warszawskiego (jak w btx-core / testach)
   var wfmt = null;
   function warsawMin(t) {
     wfmt = wfmt || new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/Warsaw', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
@@ -287,7 +287,11 @@
   }
   function pacing() {
     var t = now(), list = global.SYMBOLS || [], need = 0;
-    for (var i = 0; i < list.length; i++) need += minsToday(list[i].mkt, t) / BASE_MIN;
+    for (var i = 0; i < list.length; i++) {
+      var pi = info[list[i].s];
+      if (pi && pi.permanent) continue;                 // feed niedostępny (np. giełda spoza planu) — nie zużywa budżetu
+      need += minsToday(list[i].mkt, t) / BASE_MIN;
+    }
     var remaining = Math.max(1, DAY_LIMIT - RESERVE - budget().n);
     var factor = need > 0 ? Math.max(1, need / remaining) : 1;
     return { need: Math.round(need), remaining: remaining, factor: +factor.toFixed(2), refreshMin: +Math.min(BASE_MIN * factor, MAX_REFRESH_MS / 60000).toFixed(1) };
@@ -312,7 +316,7 @@
     for (var i = 0; i < list.length; i++) {
       var m = list[i], inf = info[m.s];
       if (inf && inf.permanent && t - inf.errAt < 6 * 3600000) continue;
-      if (inf && !inf.ok && inf.errAt && t - inf.errAt < 60000) continue;
+      if (inf && !inf.ok && inf.errAt && t - inf.errAt < Math.min(3600000, 60000 * Math.pow(2, Math.max(0, (inf.errN || 1) - 1)))) continue;   // backoff 1→60 min
       if (!sessionOpen(m.mkt) && inf && inf.ok) continue;
       try { var C0 = global.BTX_STRATEGY_CORE; if (C0 && inf && inf.ok && !C0.inSession(m.mkt || 'FX', t)) continue; } catch (e0) {}
       var age = inf && inf.fetchedAt ? t - inf.fetchedAt : Infinity;

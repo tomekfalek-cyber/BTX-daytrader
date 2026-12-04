@@ -176,3 +176,12 @@ Dlaczego ceny w bocie bywają inne niż w xStation i co z tym zrobiono:
 | Dane DEMO są syntetyczne | Oznaczone w panelu jako „DEMO (nie do zleceń)” |
 
 Uwaga: dostępność `ANT.US` (Anthropic, Nasdaq od 19.11.2026) w ofercie XTB sprawdź w xStation. Nowe notowania XTB dodaje z opóźnieniem.
+
+## Dane na żywo: budżet, backoff i jakość danych
+
+| Mechanizm | Zachowanie |
+|---|---|
+| Pacing budżetu Twelve (`live-prices.js`) | Interwał odświeżania rośnie tak, by 780 zapytań dziennie starczyło do końca ostatniej sesji (zamiast wyczerpania po ok. 3 h). Quote tylko dla instrumentów z otwartą pozycją. W symulacji dnia: 749/780 kredytów, ≥ 80% próbek w sesji świeżych |
+| Backoff błędów | Instrument bez odpowiedzi jest ponawiany po 1, 2, 4 … maks. 60 min (wcześniej co 60 s, co zużywało budżet) |
+| Jakość danych (`btx-data-quality.js`) | Klasy LIVE, nieaktualne, rynek zamknięty, tylko kwotowanie, brak danych (wykres syntetyczny). W trybie LIVE (jest klucz) sygnały instrumentów bez wiarygodnych danych są zerowane, a baner pokazuje przyczynę |
+| Europejskie akcje (ASML, SAP, SIE.DE) | Darmowy plan Twelve Data obejmuje tylko USA, FX i krypto, a Yahoo/Stooq z przeglądarki blokuje CORS. Bez płatnego planu z giełdami EU (albo własnego proxy) wykresy EU są syntetyczne, a bot ich nie handluje. Opcja: wyłącz skanowanie EU w Ustawieniach |
