@@ -1,6 +1,5 @@
 /**
  * BTX Price Unify — jedno źródło ceny: BTX_LIVE_TRUTH.
- * Synchronizuje SYMBOLS, ST.liveSource, last(), tabelę rynku.
  */
 (function (global) {
   'use strict';
@@ -96,5 +95,5 @@
   } else {
     setTimeout(tick, 1500);
   }
-  setInterval(tick, 8000);
+  setInterval(tick, 3000);
 })(typeof window !== 'undefined' ? window : globalThis);
