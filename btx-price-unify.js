@@ -26,6 +26,15 @@
         }
       });
     } catch (e) {}
+    try {
+      if (global.BTX_KERNEL && Array.isArray(global.BTX_KERNEL.list)) {
+        global.BTX_KERNEL.list.forEach(function (m) {
+          if (!m || !m.s) return;
+          var q = truthQ(m.s);
+          if (q && q.px > 0) m.b = q.px;
+        });
+      }
+    } catch (e2) {}
   }
 
   function syncLiveSource() {
