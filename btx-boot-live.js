@@ -1,5 +1,5 @@
 /**
- * BTX Boot Live — ładuje silnik cen LIVE + quality + unify na gh-pages.
+ * BTX Boot Live — truth + quality + unify + canon + chart 5m
  */
 (function (global) {
   'use strict';
@@ -7,11 +7,13 @@
   global.__BTX_BOOT_LIVE__ = true;
 
   var scripts = [
-    'btx-finance-guard.js?v=gp6',
-    'btx-usd-display.js?v=gp6',
-    'btx-live-truth.js?v=gp6',
-    'btx-data-quality.js?v=gp6',
-    'btx-price-unify.js?v=gp6'
+    'btx-finance-guard.js?v=gp7',
+    'btx-usd-display.js?v=gp7',
+    'btx-live-truth.js?v=gp7',
+    'btx-data-quality.js?v=gp7',
+    'btx-price-unify.js?v=gp7',
+    'btx-canon-enforce.js?v=gp7',
+    'chart-live.js?v=gp7'
   ];
 
   function loadNext(i) {
