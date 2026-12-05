@@ -72,27 +72,15 @@
     global.openPos.__polish = true;
   }
 
-  function patchClose() {
-    if (typeof global.closePos !== 'function' || global.closePos.__polishCost) return;
-    var prev = global.closePos;
-    global.closePos = function (sym, why, px) {
-      var r = prev.apply(this, arguments);
-      return r;
-    };
-    global.closePos.__polishCost = true;
-  }
-
   function boot() {
     patchOpen();
-    patchClose();
-    setInterval(function () { patchOpen(); patchClose(); }, 6000);
+    setInterval(function () { patchOpen(); }, 6000);
   }
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', function () { setTimeout(boot, 1000); });
   else setTimeout(boot, 1000);
 })(typeof window !== 'undefined' ? window : globalThis);
 
-/* Badge layout fix — never cover top buttons */
 (function(){
   function moveBadges(){
     var style = document.getElementById('btx-badge-fix-style');
@@ -112,14 +100,12 @@
   }
   setInterval(moveBadges, 1500);
   setTimeout(moveBadges, 300);
-  setTimeout(moveBadges, 1000);
 })();
 
-/* CRITICAL: load LIVE price engine on gh-pages */
 (function(){
   if (document.querySelector('script[src*="btx-boot-live"]')) return;
   var s = document.createElement('script');
-  s.src = 'btx-boot-live.js?v=gp8';
+  s.src = 'btx-boot-live.js?v=gp9';
   s.async = false;
   document.head.appendChild(s);
 })();

@@ -1,5 +1,5 @@
 /**
- * BTX Boot Live — truth + quality + unify + canon + chart + sticky signals
+ * BTX Boot Live — truth + quality + unify + canon + chart + sticky
  */
 (function (global) {
   'use strict';
@@ -7,14 +7,14 @@
   global.__BTX_BOOT_LIVE__ = true;
 
   var scripts = [
-    'btx-finance-guard.js?v=gp8',
-    'btx-usd-display.js?v=gp8',
-    'btx-live-truth.js?v=gp8',
-    'btx-data-quality.js?v=gp8',
-    'btx-price-unify.js?v=gp8',
-    'btx-canon-enforce.js?v=gp8',
-    'chart-live.js?v=gp8',
-    'btx-signal-sticky.js?v=gp8'
+    'btx-finance-guard.js?v=gp9',
+    'btx-usd-display.js?v=gp9',
+    'btx-live-truth.js?v=gp9',
+    'btx-data-quality.js?v=gp9',
+    'btx-price-unify.js?v=gp9',
+    'btx-canon-enforce.js?v=gp9',
+    'chart-live.js?v=gp9',
+    'btx-signal-sticky.js?v=gp9'
   ];
 
   function loadNext(i) {
