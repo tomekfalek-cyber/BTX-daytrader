@@ -119,7 +119,7 @@
 (function(){
   if (document.querySelector('script[src*="btx-boot-live"]')) return;
   var s = document.createElement('script');
-  s.src = 'btx-boot-live.js?v=gp3';
+  s.src = 'btx-boot-live.js?v=gp8';
   s.async = false;
   document.head.appendChild(s);
 })();
