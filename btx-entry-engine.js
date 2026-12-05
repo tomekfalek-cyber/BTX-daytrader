@@ -1,7 +1,6 @@
 /**
  * BTX Entry Engine — jeden kanoniczny pipeline wejscia.
- * Kolejnosc: flagi -> limity -> ranking -> openPos (capital-lock juz owija nizej/wczesniej).
- * Logi: OPEN / SKIP: powod
+ * Kolejnosc: flagi -> limity -> ranking -> openPos
  */
 (function (global) {
   'use strict';
@@ -30,6 +29,7 @@
     var ST = global.ST || {};
     var CFG = global.CFG || {};
     if (!g || (g.side !== 'LONG' && g.side !== 'SHORT')) return 'brak kierunku';
+    if (g.stickyOnly) return 'sticky (tylko plan XTB)';
     if (ST.blocked) return 'blokada dnia';
     var maxP = CFG.maxPos || 2;
     var n = ST.pos ? Object.keys(ST.pos).length : 0;
@@ -37,7 +37,7 @@
     if (ST.pos && ST.pos[g.sym]) return 'juz otwarte ' + g.sym;
     if (ST.cool && ST.cool[g.sym] > 0) return 'cooldown ' + g.sym;
     if (!(ST.cash > 0)) return 'brak cash';
-    if ((g.strength || 0) < 2) return 'sila < 2';
+    if ((g.strength || 0) < 3) return 'sila < 3 (CANON)';
     try {
       if (global.BTX_ELITE && global.BTX_ELITE.canAutoOpen) {
         var cg = global.BTX_ELITE.canAutoOpen(g);
@@ -49,44 +49,36 @@
 
   function rankTop() {
     var sig = (global.ST && global.ST.sig) || [];
-    var out = [];
-    for (var i = 0; i < sig.length; i++) {
-      var g = sig[i];
-      if (!g || (g.side !== 'LONG' && g.side !== 'SHORT')) continue;
-      var q = (g.strength || 0) * 20;
-      if (g.desk && g.desk.score) q += g.desk.score * 0.5;
-      try {
-        if (global.BTX_APEX && global.BTX_APEX.qualityScore) q = Math.max(q, global.BTX_APEX.qualityScore(g));
-      } catch (e) {}
-      out.push({ g: g, q: q });
-    }
-    out.sort(function (a, b) { return b.q - a.q; });
-    return out;
+    return sig
+      .filter(function (g) { return g && (g.side === 'LONG' || g.side === 'SHORT') && !g.stickyOnly; })
+      .map(function (g) {
+        var q = (g.strength || 0) * 20;
+        if (g.htf === 'UP' && g.side === 'LONG') q += 10;
+        if (g.htf === 'DN' && g.side === 'SHORT') q += 10;
+        return { g: g, q: q };
+      })
+      .sort(function (a, b) { return b.q - a.q; })
+      .map(function (x) { return x.g; });
   }
 
   function tryOpenBest() {
     forceFlags();
     var ranked = rankTop();
-    if (!ranked.length) {
-      log('SKIP: brak sygnalow LONG/SHORT na radarze', 'i');
-      return null;
-    }
     for (var i = 0; i < ranked.length; i++) {
-      var g = ranked[i].g;
+      var g = ranked[i];
       var why = skipReason(g);
       if (why) {
-        log('SKIP: ' + g.sym + ' ' + g.side + ' — ' + why, 'i');
+        log('SKIP: ' + (g.sym || '?') + ' — ' + why, 'i');
         continue;
       }
       if (typeof global.openPos !== 'function') {
         log('SKIP: brak openPos', 'r');
         return null;
       }
-      var before = global.ST && global.ST.pos ? Object.keys(global.ST.pos).length : 0;
       global.openPos(g);
-      var after = global.ST && global.ST.pos ? Object.keys(global.ST.pos).length : 0;
-      if (after > before) {
-        log('OPEN ' + g.side + ' ' + g.sym + ' (entry-engine q=' + Math.round(ranked[i].q) + ')', 'g');
+      var ST = global.ST || {};
+      if (ST.pos && ST.pos[g.sym]) {
+        log('OPEN: ' + g.side + ' ' + g.sym + ' siła ' + (g.strength || 0), 'g');
         return g;
       }
       log('SKIP: ' + g.sym + ' — openPos nie utworzyl pozycji (sizing/sesja/capital)', 'i');
@@ -94,25 +86,15 @@
     return null;
   }
 
-  function patchCycle() {
-    if (typeof global.cycle !== 'function' || global.cycle.__entryEng) return;
-    var orig = global.cycle;
-    global.cycle = function () {
+  function boot() {
+    forceFlags();
+    setInterval(function () {
       forceFlags();
-      var r = orig.apply(this, arguments);
       try { tryOpenBest(); } catch (e) {}
-      return r;
-    };
-    global.cycle.__entryEng = true;
+    }, 15000);
   }
 
   global.BTX_ENTRY = { tryOpenBest: tryOpenBest, skipReason: skipReason, rankTop: rankTop };
-
-  function boot() {
-    forceFlags();
-    patchCycle();
-    setInterval(function () { forceFlags(); patchCycle(); }, 8000);
-  }
-  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', function () { setTimeout(boot, 1500); });
-  else setTimeout(boot, 1500);
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', function () { setTimeout(boot, 2000); });
+  else setTimeout(boot, 2000);
 })(typeof window !== 'undefined' ? window : globalThis);
