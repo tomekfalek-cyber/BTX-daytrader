@@ -1,12 +1,13 @@
 /**
- * BTX Signal Sticky + ochrona serii LIVE
+ * BTX Signal Sticky v2 + ochrona serii LIVE
  * - Sygnały LONG/SHORT (siła≥2) trzymają się 12 min (plan XTB)
  * - Po cycle: restore LIVE series + signals + unify cen
- * - Blokuje ponowne owinięcie przez kernel (cycle.__kernel=true)
+ * - cycle.__sticky/__kernel/__elite — kernel i pro-elite nie zdejmują warstwy
  */
 (function (global) {
   'use strict';
-  if (global.__BTX_SIGNAL_STICKY__) return;
+  if (global.__BTX_SIGNAL_STICKY_V2__) return;
+  global.__BTX_SIGNAL_STICKY_V2__ = true;
   global.__BTX_SIGNAL_STICKY__ = true;
 
   var TTL_MS = 12 * 60 * 1000;
@@ -229,6 +230,7 @@
     };
     wrapped.__sticky = true;
     wrapped.__kernel = true;
+    wrapped.__elite = true;
     global.cycle = wrapped;
   }
 
