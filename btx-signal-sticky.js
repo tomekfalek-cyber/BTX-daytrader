@@ -1,8 +1,8 @@
 /**
  * BTX Signal Sticky + ochrona serii LIVE
- * 1) Sygnały LONG/SHORT (siła≥2) trzymają się min. 12 min (plan XTB nie znika co cykl)
- * 2) Po cycle() przywraca ST.series z BTX_LIVE_TRUTH (bez losowych nextBar)
- * 3) minStrength: auto-open paper tylko siła ≥3 (CANON); sticky pokazuje ≥2
+ * - Sygnały LONG/SHORT (siła≥2) trzymają się 12 min (plan XTB)
+ * - Po cycle: restore LIVE series + signals + unify cen
+ * - Blokuje ponowne owinięcie przez kernel (cycle.__kernel=true)
  */
 (function (global) {
   'use strict';
@@ -37,6 +37,30 @@
     } catch (e) {}
   }
 
+  function syncSymbolPrices() {
+    try {
+      if (global.BTX_PRICE_UNIFY && typeof global.BTX_PRICE_UNIFY.tick === 'function') {
+        global.BTX_PRICE_UNIFY.tick();
+        return;
+      }
+    } catch (e0) {}
+    try {
+      if (!global.BTX_LIVE_TRUTH || !global.BTX_LIVE_TRUTH.get) return;
+      (global.SYMBOLS || []).forEach(function (m) {
+        if (!m || !m.s) return;
+        var q = global.BTX_LIVE_TRUTH.get(m.s);
+        if (q && q.px > 0) m.b = q.px;
+      });
+      if (global.BTX_KERNEL && Array.isArray(global.BTX_KERNEL.list)) {
+        global.BTX_KERNEL.list.forEach(function (m) {
+          if (!m || !m.s) return;
+          var q = global.BTX_LIVE_TRUTH.get(m.s);
+          if (q && q.px > 0) m.b = q.px;
+        });
+      }
+    } catch (e) {}
+  }
+
   function ingestFresh(sigList) {
     var bag = store();
     var t = now();
@@ -50,12 +74,8 @@
           side: g.side,
           strength: Math.max(prev.strength || 0, g.strength || 0),
           why: g.why || prev.why,
-          price: g.price,
-          atr: g.atr,
-          htf: g.htf,
-          name: g.name,
-          type: g.type,
-          mkt: g.mkt,
+          price: g.price, atr: g.atr, htf: g.htf,
+          name: g.name, type: g.type, mkt: g.mkt,
           since: prev.since || t,
           until: t + TTL_MS,
           fresh: true
@@ -65,12 +85,8 @@
           side: g.side,
           strength: g.strength || 0,
           why: g.why || '',
-          price: g.price,
-          atr: g.atr,
-          htf: g.htf,
-          name: g.name,
-          type: g.type,
-          mkt: g.mkt,
+          price: g.price, atr: g.atr, htf: g.htf,
+          name: g.name, type: g.type, mkt: g.mkt,
           since: t,
           until: t + TTL_MS,
           fresh: true
@@ -105,11 +121,8 @@
       var g = {
         sym: sym,
         name: s.name || sym,
-        type: s.type,
-        mkt: s.mkt,
-        price: s.price,
-        atr: s.atr,
-        htf: s.htf,
+        type: s.type, mkt: s.mkt,
+        price: s.price, atr: s.atr, htf: s.htf,
         trend: s.side === 'LONG' ? 'UP' : 'DN',
         side: s.side,
         strength: s.strength,
@@ -168,12 +181,23 @@
         '<br>Cena ~' + (g.price != null ? Number(g.price).toFixed(4) : '—') +
         (g.stickyLeftMin != null ? ' · ważne jeszcze ~' + g.stickyLeftMin + ' min' : '') +
         '<br><span style="color:#cbd5e1">' + (g.why || '') + '</span>' +
-        '<br><span style="color:#94a3b8;font-size:10px">Paper nie = XTB. Skopiuj ręcznie tylko gdy setup nadal ważny na wykresie brokera.</span>';
+        '<br><span style="color:#94a3b8;font-size:10px">Paper ≠ XTB. Skopiuj ręcznie tylko gdy setup widać też u brokera.</span>';
     } catch (e) {}
   }
 
+  function afterCycleWork() {
+    restoreLiveSeries();
+    syncSymbolPrices();
+    if (typeof global.signals === 'function') {
+      try { global.ST.sig = global.signals(); } catch (e) {}
+    }
+    applyToST();
+    try { if (typeof global.render === 'function') global.render(); } catch (eR) {}
+  }
+
   function patchSignals() {
-    if (typeof global.signals !== 'function' || global.signals.__sticky) return;
+    if (typeof global.signals !== 'function') return;
+    if (global.signals.__sticky) return;
     var prev = global.signals;
     global.signals = function () {
       restoreLiveSeries();
@@ -195,48 +219,35 @@
   }
 
   function patchCycle() {
-    if (typeof global.cycle !== 'function' || global.cycle.__sticky) return;
+    if (typeof global.cycle !== 'function') return;
+    if (global.cycle.__sticky) return;
     var prev = global.cycle;
-    global.cycle = function () {
+    var wrapped = function () {
       var ret = prev.apply(this, arguments);
-      try {
-        restoreLiveSeries();
-        if (typeof global.signals === 'function') global.ST.sig = global.signals();
-        applyToST();
-        if (typeof global.render === 'function') try { global.render(); } catch (eR) {}
-      } catch (e) {}
+      try { afterCycleWork(); } catch (e) {}
       return ret;
     };
-    global.cycle.__sticky = true;
+    wrapped.__sticky = true;
+    wrapped.__kernel = true;
+    global.cycle = wrapped;
   }
 
   function patchOpenFilter() {
-    try {
-      if (global.BTX_ENTRY && typeof global.BTX_ENTRY.skipReason === 'function' && !global.BTX_ENTRY.skipReason.__sticky) {
-        var prev = global.BTX_ENTRY.skipReason;
-        global.BTX_ENTRY.skipReason = function (g) {
-          if (g && g.stickyOnly) return 'sticky (tylko plan XTB — brak świeżego setupu)';
-          if (g && (g.strength || 0) < MIN_AUTO) return 'sila < ' + MIN_AUTO + ' (CANON)';
-          return prev.apply(this, arguments);
-        };
-        global.BTX_ENTRY.skipReason.__sticky = true;
+    if (typeof global.openPos !== 'function') return;
+    if (global.openPos.__stickyMin) return;
+    var op = global.openPos;
+    global.openPos = function (g) {
+      if (g && g.stickyOnly) {
+        try { if (typeof global.log === 'function') global.log('SKIP paper ' + g.sym + ' — sticky tylko plan XTB', 'i'); } catch (e) {}
+        return;
       }
-    } catch (e) {}
-    if (typeof global.openPos === 'function' && !global.openPos.__stickyMin) {
-      var op = global.openPos;
-      global.openPos = function (g) {
-        if (g && g.stickyOnly) {
-          try { if (typeof global.log === 'function') global.log('SKIP paper ' + g.sym + ' — sticky tylko do kopiowania XTB', 'i'); } catch (e) {}
-          return;
-        }
-        if (g && (g.strength || 0) < MIN_AUTO) {
-          try { if (typeof global.log === 'function') global.log('SKIP paper ' + g.sym + ' — siła ' + (g.strength || 0) + ' < ' + MIN_AUTO, 'i'); } catch (e2) {}
-          return;
-        }
-        return op.apply(this, arguments);
-      };
-      global.openPos.__stickyMin = true;
-    }
+      if (g && (g.strength || 0) < MIN_AUTO) {
+        try { if (typeof global.log === 'function') global.log('SKIP paper ' + g.sym + ' — siła ' + (g.strength || 0) + ' < ' + MIN_AUTO, 'i'); } catch (e2) {}
+        return;
+      }
+      return op.apply(this, arguments);
+    };
+    global.openPos.__stickyMin = true;
   }
 
   function boot() {
@@ -244,11 +255,18 @@
     patchCycle();
     patchOpenFilter();
     restoreLiveSeries();
+    syncSymbolPrices();
     applyToST();
     paintPlan();
   }
 
-  global.BTX_STICKY = { TTL_MS: TTL_MS, apply: applyToST, restore: restoreLiveSeries, store: store };
+  global.BTX_STICKY = {
+    TTL_MS: TTL_MS,
+    apply: applyToST,
+    restore: restoreLiveSeries,
+    syncPrices: syncSymbolPrices,
+    store: store
+  };
 
   if (document.readyState === 'loading') {
     document.addEventListener('DOMContentLoaded', function () { setTimeout(boot, 1200); });
@@ -259,6 +277,7 @@
     patchSignals();
     patchCycle();
     patchOpenFilter();
+    syncSymbolPrices();
     applyToST();
-  }, 5000);
+  }, 4000);
 })(typeof window !== 'undefined' ? window : globalThis);
