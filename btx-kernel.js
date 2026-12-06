@@ -14,7 +14,7 @@
     dailyLossPct: 1.25,
     scoreMin: 3,
     primeExtra: 0,
-    minStrengthOpen: 2,
+    minStrengthOpen: 3,
     minRvol: 0.35,
     minNetRR: 1.1,
     tpR: 2.0,
@@ -80,10 +80,6 @@
         if (k === 'capital' || k === 'ccy') return;
         P[k] = CANON[k];
       });
-      if (!P.sessions) P.sessions = {};
-      P.sessions.US = { open: 14 * 60 + 30, close: 21 * 60, prime: [[14 * 60 + 35, 17 * 60], [18 * 60, 20 * 60 + 30]] };
-      P.sessions.EU = { open: 8 * 60, close: 16 * 60 + 30, prime: [[8 * 60 + 5, 11 * 60], [14 * 60, 16 * 60]] };
-      P.sessions.FX = { open: 7 * 60, close: 21 * 60, prime: [[8 * 60, 12 * 60], [14 * 60 + 30, 18 * 60]] };
     }
     if (C) {
       C.risk = CANON.riskPct;
@@ -92,16 +88,11 @@
       C.dailyLoss = CANON.dailyLossPct;
       C.allowShort = true;
       C.ccy = 'USD';
-      C.rates = C.rates || {};
-      C.rates.USD = 1;
-      if (C.rates.EUR == null) C.rates.EUR = 1.08;
-      if (C.rates.JPY == null) C.rates.JPY = 0.0067;
-      C.scan = { US: true, EU: true, PL: false, FX: true };
-      C.fracStep = 0.01;
-      if (C.autoSec == null || C.autoSec < 60) C.autoSec = 120;
       C.timeStop = CANON.timeStopBars;
       C.minHold = CANON.minHoldBars;
       C.atrSlMult = CANON.atrSlMult || 1.2;
+      if (C.autoSec == null || C.autoSec < 60) C.autoSec = 120;
+      C.scan = C.scan || { US: true, EU: true, PL: false, FX: true };
     }
   }
 
@@ -124,26 +115,6 @@
       var px = livePx(m.s);
       return { s: m.s, n: m.n, t: m.t, b: px != null ? px : m.b, v: m.v, mkt: m.mkt, xtb: m.xtb, ccy: m.ccy };
     });
-    var ST = global.ST;
-    if (ST) {
-      ST.series = ST.series || {};
-      FULL.forEach(function (m) {
-        if (!ST.series[m.s] && typeof global.initSeries === 'function') {
-          try { ST.series[m.s] = global.initSeries(m, 150); } catch (e) {}
-        }
-      });
-    }
-    ['chart-sym', 'ai-sym'].forEach(function (id) {
-      var sel = document.getElementById(id);
-      if (!sel) return;
-      var cur = sel.value;
-      if (sel.options.length !== FULL.length) {
-        sel.innerHTML = FULL.map(function (m) {
-          return '<option value="' + m.s + '">' + m.s + ' — ' + m.n + ' (' + m.ccy + ')</option>';
-        }).join('');
-        if (FULL.some(function (m) { return m.s === cur; })) sel.value = cur;
-      }
-    });
   }
 
   function clearBadBlocks() {
@@ -153,43 +124,6 @@
         global.ST.stopForDay = false;
       }
     } catch (e) {}
-  }
-
-  function refreshSignals() {
-    try {
-      if (typeof global.signals === 'function' && global.ST) global.ST.sig = global.signals() || [];
-    } catch (e) {}
-  }
-
-  function tryOpen() {
-    try {
-      if (global.BTX_APEX && typeof global.BTX_APEX.tryOpen === 'function') {
-        var a = global.BTX_APEX.tryOpen();
-        if (a) return a;
-      }
-      if (global.BTX_AUTONOMY) {
-        if (typeof global.BTX_AUTONOMY.tryOpenBest === 'function') return global.BTX_AUTONOMY.tryOpenBest();
-        if (typeof global.BTX_AUTONOMY.tryOpen === 'function') return global.BTX_AUTONOMY.tryOpen();
-      }
-    } catch (e) {}
-    return null;
-  }
-
-  function patchCycle() {
-    if (typeof global.cycle !== 'function' || global.cycle.__kernel) return;
-    var orig = global.cycle;
-    global.cycle = function () {
-      unlockStorage();
-      applyCanon();
-      applyUniverse();
-      clearBadBlocks();
-      var ret = orig.apply(this, arguments);
-      refreshSignals();
-      tryOpen();
-      statusBanner();
-      return ret;
-    };
-    global.cycle.__kernel = true;
   }
 
   function statusBanner() {
@@ -205,31 +139,36 @@
     }
     var w = warsaw();
     var us = !w.weekend && w.min >= 15 * 60 + 30 && w.min < 22 * 60;
-    var entry = us && w.min < 21 * 60 + 45;
     var sig = (global.ST && global.ST.sig) || [];
     var act = sig.filter(function (g) { return g && (g.side === 'LONG' || g.side === 'SHORT'); });
     var pos = global.ST && global.ST.pos ? Object.keys(global.ST.pos).length : 0;
-    var live = 0, hasKey = false;
+    var live = 0;
     try {
-      if (global.BTX_LIVE && global.BTX_LIVE.getKey) hasKey = !!global.BTX_LIVE.getKey();
-      if (global.BTX_LIVE_TRUTH && global.BTX_LIVE_TRUTH.SPEC) {
-        Object.keys(global.BTX_LIVE_TRUTH.SPEC).forEach(function (k) {
-          if (k === 'SIE') return;
-          if (global.BTX_LIVE_TRUTH.isLive && global.BTX_LIVE_TRUTH.isLive(k)) live++;
-        });
-      } else if (global.ST && global.ST.liveSource) {
-        var now = Date.now();
-        Object.keys(global.ST.liveSource).forEach(function (k) {
-          if (now - global.ST.liveSource[k] < 45 * 60 * 1000) live++;
+      if (global.BTX_LIVE_TRUTH && global.BTX_LIVE_TRUTH.isLive) {
+        Object.keys(global.BTX_LIVE_TRUTH.SPEC || {}).forEach(function (k) {
+          if (k !== 'SIE' && global.BTX_LIVE_TRUTH.isLive(k)) live++;
         });
       }
     } catch (e2) {}
     el.innerHTML = '<b style="color:#6ee7b7">BTX KERNEL</b> · ' + w.label + ' PL · ' +
-      (us ? (entry ? '<b style="color:#86efac">US OPEN</b>' : '<b style="color:#fde68a">US zarządzanie</b>') : '<b style="color:#fca5a5">poza US</b>') +
+      (us ? '<b style="color:#86efac">US OPEN</b>' : '<b style="color:#fca5a5">poza US</b>') +
       ' · skan <b>' + sig.length + '</b> · aktywne <b>' + act.length + '</b> · poz. <b>' + pos + '</b>' +
-      ' · Twelve ' + (hasKey ? ('LIVE ' + live + '/' + FULL.length) : '<span style="color:#fca5a5">brak klucza</span>') +
-      (live ? ' · <span style="color:#86efac">truth ' + live + '/13</span>' : '') +
-      (act.length ? ' · <span style="color:#fbbf24">' + act.map(function (g) { return g.side + ' ' + g.sym; }).join(', ') + '</span>' : '');
+      (live ? ' · <span style="color:#86efac">truth ' + live + '/13</span>' : '');
+  }
+
+  function patchCycle() {
+    if (typeof global.cycle !== 'function' || global.cycle.__kernel) return;
+    var orig = global.cycle;
+    global.cycle = function () {
+      unlockStorage();
+      applyCanon();
+      applyUniverse();
+      clearBadBlocks();
+      var ret = orig.apply(this, arguments);
+      statusBanner();
+      return ret;
+    };
+    global.cycle.__kernel = true;
   }
 
   function boot() {
@@ -238,7 +177,6 @@
     applyUniverse();
     clearBadBlocks();
     patchCycle();
-    refreshSignals();
     statusBanner();
     setInterval(function () {
       unlockStorage();
@@ -246,7 +184,6 @@
       applyUniverse();
       clearBadBlocks();
       patchCycle();
-      refreshSignals();
       statusBanner();
     }, 8000);
   }
