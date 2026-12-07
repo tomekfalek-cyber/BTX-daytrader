@@ -1,5 +1,5 @@
 /**
- * BTX Boot Live gp11 — overlays UI + radar + truth
+ * BTX Boot Live gp11 — overlays UI + radar + sticky v4
  */
 (function (global) {
   'use strict';
@@ -18,35 +18,6 @@
         } catch (e) {}
         return null;
       }
-      function fixList(list) {
-        if (!list || !list.length) return;
-        list.forEach(function (m) {
-          if (!m || !m.s) return;
-          var px = livePx(m.s);
-          if (px != null) m.b = px;
-          if (m.s === 'ASML' && m.b < 900) m.b = px || 1247;
-          if (m.s === 'SAP' && (m.b < 150 || m.b > 250)) m.b = px || 191;
-          if (m.s === 'SIE.DE' && m.b < 200) m.b = px || 268;
-        });
-      }
-      if (global.BTX_UNI_SYNC) {
-        if (global.BTX_UNI_SYNC.list) fixList(global.BTX_UNI_SYNC.list);
-        global.BTX_UNI_SYNC.apply = function () {
-          try {
-            fixList(global.BTX_UNI_SYNC.list);
-            if (global.BTX_UNI_SYNC.list) {
-              global.SYMBOLS = global.BTX_UNI_SYNC.list.map(function (m) {
-                var px = livePx(m.s);
-                return {
-                  s: m.s, n: m.n, t: m.t,
-                  b: px != null ? px : m.b,
-                  v: m.v, mkt: m.mkt, xtb: m.xtb, ccy: m.ccy
-                };
-              });
-            }
-          } catch (e) {}
-        };
-      }
       (global.SYMBOLS || []).forEach(function (m) {
         if (!m || !m.s) return;
         var px = livePx(m.s);
@@ -64,8 +35,8 @@
     'btx-canon-enforce.js?v=gp10',
     'chart-live.js?v=gp10',
     'universe-sync.js?v=live2',
-    'btx-signal-sticky.js?v=gp10',
-    'skip-reason-ui.js?v=radar3',
+    'btx-signal-sticky.js?v=sticky4',
+    'skip-reason-ui.js?v=radar4',
     'btx-ui-overlays.js?v=ui1'
   ];
 
