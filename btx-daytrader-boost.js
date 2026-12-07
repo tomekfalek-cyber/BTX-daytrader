@@ -1,17 +1,11 @@
 /**
- * BTX DayTrader Boost v1 — handlowe udoskonalenie całego silnika daytrade.
- *
- * 1) Fazy sesji (Warszawa): open / mid / lunch / power / EOD
- * 2) Jakość wejścia: siła, reżim, RVOL, anty-chase, bias sesji
- * 3) Ryzyko: drabinka size po stratach, hard daily stop, EOD flat
- * 4) Ranking: priorytet rynku w oknie sesji (EU rano, US po 15:30, FX LON/NY)
- * 5) CANON: minHold 4, timeStop 24, minStrength auto 3
- *
- * To nie jest gwarancja zysku — to dyscyplina daytradera.
+ * BTX DayTrader Boost v1.1 — handlowe udoskonalenie daytrade.
+ * Fazy sesji, jakość wejść, risk ladder, EOD flat, BE@1R.
  */
 (function (global) {
   'use strict';
-  if (global.__BTX_DT_BOOST_V1__) return;
+  if (global.__BTX_DT_BOOST_V1_1__) return;
+  global.__BTX_DT_BOOST_V1_1__ = true;
   global.__BTX_DT_BOOST_V1__ = true;
 
   var CFG_DT = {
@@ -69,7 +63,6 @@
     if (m >= 7 * 60 && m < 21 * 60 + 30) allow.FX = true;
     if (m >= 9 * 60 && m < 17 * 60 + 30) allow.EU = true;
     if (m >= 15 * 60 + 30 && m < 22 * 60) allow.US = true;
-
     var phase = 'OFF';
     if (m >= 9 * 60 && m < 9 * 60 + 45) phase = 'EU_OPEN';
     else if (m >= 9 * 60 + 45 && m < CFG_DT.lunchStart) phase = 'EU_MID';
@@ -80,7 +73,6 @@
     else if (m >= 20 * 60 && m < 22 * 60) phase = 'US_LATE';
     else if (m >= 7 * 60 && m < 9 * 60) phase = 'FX_ASIA_LON';
     else phase = 'OFF';
-
     return { phase: phase, allow: allow, min: m, label: phase };
   }
 
@@ -172,14 +164,50 @@
       CFG.minHold = CFG_DT.minHoldBars;
       CFG.timeStop = CFG_DT.timeStopBars;
       CFG.maxPos = CFG_DT.maxPos;
+      CFG.maxTrades = CFG_DT.maxDayTrades;
+      CFG.dailyLoss = CFG_DT.dailyLossPct;
+      CFG.maxConsec = CFG_DT.maxConsecLoss;
       CFG.risk = CFG_DT.riskPctBase * riskMult();
       if (global.PRO) {
         global.PRO.minHoldBars = CFG_DT.minHoldBars;
         global.PRO.timeStopBars = CFG_DT.timeStopBars;
         global.PRO.minStrengthOpen = CFG_DT.minStrengthAuto;
         global.PRO.riskPct = CFG.risk;
+        global.PRO.maxPos = CFG_DT.maxPos;
+        global.PRO.maxDayTrades = CFG_DT.maxDayTrades;
+        global.PRO.dailyLossPct = CFG_DT.dailyLossPct;
+        global.PRO.beR = global.PRO.beR != null ? global.PRO.beR : 1.0;
+        global.PRO.partialR = global.PRO.partialR != null ? global.PRO.partialR : 1.0;
+        global.PRO.tpR = global.PRO.tpR != null ? global.PRO.tpR : 2.0;
       }
     } catch (e) {}
+  }
+
+  function manageOpenPositions() {
+    var ST = global.ST || {};
+    var pos = ST.pos || {};
+    Object.keys(pos).forEach(function (sym) {
+      var p = pos[sym];
+      if (!p || p.be) return;
+      var px = p.entry;
+      try {
+        if (global.BTX_LIVE_TRUTH && BTX_LIVE_TRUTH.get) {
+          var q = BTX_LIVE_TRUTH.get(sym);
+          if (q && q.px) px = q.px;
+        } else if (typeof global.last === 'function') {
+          var b = global.last(sym);
+          if (b && b.c) px = b.c;
+        }
+      } catch (e) {}
+      var risk = p.risk0 || Math.abs((p.entry || 0) - (p.stop || 0)) || 0;
+      if (!(risk > 0)) return;
+      var fav = p.side === 'LONG' ? (px - p.entry) : (p.entry - px);
+      if (fav >= risk * 1.0) {
+        p.stop = p.entry;
+        p.be = true;
+        log('DT BE: ' + sym + ' SL→entry', 'g');
+      }
+    });
   }
 
   function marketAllowed(sym) {
@@ -198,38 +226,26 @@
     if (!g || !g.sym) return { ok: false, why: 'brak sygnału' };
     if (g.side !== 'LONG' && g.side !== 'SHORT') return { ok: false, why: 'brak kierunku' };
     if (g.stickyOnly) return { ok: false, why: 'sticky (tylko plan XTB)' };
-
     var ma = marketAllowed(g.sym);
     if (!ma.ok) return ma;
-
     var str = g.strength || 0;
     if (str < CFG_DT.minStrengthAuto) return { ok: false, why: 'siła ' + str + ' < ' + CFG_DT.minStrengthAuto };
-
     var reg = regimeOf(g.sym);
     if (reg === 'CHOP' && str < 4) return { ok: false, why: 'chop — za słaby setup' };
     if (reg === 'UP' && g.side === 'SHORT' && str < 4) return { ok: false, why: 'SHORT vs reżim UP' };
     if (reg === 'DOWN' && g.side === 'LONG' && str < 4) return { ok: false, why: 'LONG vs reżim DOWN' };
-
     var rv = rvolOf(g.sym);
     if (rv < CFG_DT.minRvol && mktOf(g.sym) !== 'FX') {
       return { ok: false, why: 'RVOL ' + rv.toFixed(2) + ' < ' + CFG_DT.minRvol };
     }
-
     var ch = chaseDist(g.sym);
     if (ch > CFG_DT.maxChaseAtr) return { ok: false, why: 'chase ' + ch.toFixed(2) + ' ATR — spóźniony' };
-
     var ph = sessionPhase();
-    if ((ph.phase === 'EU_OPEN' || ph.phase === 'US_POWER') && str < 3) {
-      return { ok: false, why: 'open/power — min siła 3' };
-    }
-
     var dp = dayPnlPct();
     if (dp <= -CFG_DT.dailyLossPct) return { ok: false, why: 'limit dnia ' + dp.toFixed(2) + '%' };
     if (consecLoss() >= CFG_DT.maxConsecLoss) return { ok: false, why: 'max strat z rzędu' };
-
     var ST = global.ST || {};
     if ((ST.dayTrades || 0) >= CFG_DT.maxDayTrades) return { ok: false, why: 'max tradeów/dzień' };
-
     return { ok: true, reg: reg, rvol: rv, phase: ph.phase };
   }
 
@@ -272,8 +288,7 @@
       var prevRank = E.rankTop;
       E.rankTop = function () {
         var list = prevRank.apply(this, arguments) || [];
-        return list
-          .map(function (g) { return { g: g, q: scoreBoost(g) }; })
+        return list.map(function (g) { return { g: g, q: scoreBoost(g) }; })
           .sort(function (a, b) { return b.q - a.q; })
           .map(function (x) { return x.g; });
       };
@@ -353,6 +368,7 @@
     patchEntry();
     patchOpen();
     eodFlatTick();
+    manageOpenPositions();
     paintBadge();
   }
 
