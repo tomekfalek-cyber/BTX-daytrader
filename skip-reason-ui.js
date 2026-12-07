@@ -1,9 +1,10 @@
 /**
- * Radar vs kolejka — zawsze widoczny na Pulpicie.
+ * Radar vs kolejka — sygnały + otwarte pozycje na Pulpicie.
  */
 (function (global) {
   'use strict';
-  if (global.__BTX_SKIP_UI__) return;
+  if (global.__BTX_SKIP_UI_V2__) return;
+  global.__BTX_SKIP_UI_V2__ = true;
   global.__BTX_SKIP_UI__ = true;
 
   var ROOT = 'btx-skip-panel';
@@ -16,7 +17,6 @@
     if (!el) {
       el = document.createElement('div');
       el.id = ROOT;
-      // na samej gorze pulpitu
       if (pane.firstChild) pane.insertBefore(el, pane.firstChild);
       else pane.appendChild(el);
     }
@@ -40,6 +40,46 @@
     return el;
   }
 
+  function posLines() {
+    var ST = global.ST || {};
+    var pos = ST.pos || {};
+    var keys = Object.keys(pos);
+    var lines = [];
+    lines.push('<div style="margin-top:10px;padding-top:8px;border-top:1px solid rgba(251,191,36,.35)"></div>');
+    if (!keys.length) {
+      lines.push('<div><b style="color:#fef3c7">OTWARTE POZYCJE</b> · <span style="color:#a3a3a3">brak</span></div>');
+      return lines;
+    }
+    lines.push('<div style="font-weight:800;color:#fef3c7;margin-bottom:4px">OTWARTE POZYCJE (' + keys.length + ')</div>');
+    keys.forEach(function (sym) {
+      var p = pos[sym];
+      var px = p.entry;
+      try {
+        if (global.BTX_LIVE_TRUTH && BTX_LIVE_TRUTH.get) {
+          var q = BTX_LIVE_TRUTH.get(sym);
+          if (q && q.px != null) px = q.px;
+        }
+      } catch (e) {}
+      try {
+        if (typeof global.last === 'function') {
+          var b = global.last(sym);
+          if (b && b.c != null) px = b.c;
+        }
+      } catch (e2) {}
+      var pnl = p.side === 'LONG' ? (px - p.entry) * (p.qty || 0) : (p.entry - px) * (p.qty || 0);
+      if (p.rate) pnl *= p.rate;
+      var col = pnl >= 0 ? '#4ade80' : '#f87171';
+      lines.push(
+        '<div style="margin:3px 0"><b style="color:#fff">' + sym + '</b> ' + p.side +
+        ' ×' + p.qty + ' @ ' + Number(p.entry).toFixed(4) +
+        ' → ' + Number(px).toFixed(4) +
+        ' · P/L <span style="color:' + col + '">' + (pnl >= 0 ? '+' : '') + Number(pnl).toFixed(2) + '</span>' +
+        (p.bars != null ? ' · bars ' + p.bars : '') + '</div>'
+      );
+    });
+    return lines;
+  }
+
   function render() {
     var el = ensureEl();
     if (!el) return;
@@ -58,10 +98,10 @@
 
     var lines = [];
     lines.push('<div style="font-size:15px;font-weight:800;color:#fef3c7;margin-bottom:8px">RADAR SYGNAŁÓW → KOLEJKA OTWARCIA</div>');
-    lines.push('<div style="color:#fcd34d;margin-bottom:8px;font-size:12px">To nie jest zakładka „Sygnały”. Tu widać, czy setup może wejść w pozycję, czy jest SKIP.</div>');
+    lines.push('<div style="color:#fcd34d;margin-bottom:8px;font-size:12px">Sygnały + czy mogą wejść w pozycję. Niżej: otwarte pozycje paper.</div>');
 
     if (!ranked.length) {
-      lines.push('<div>Brak LONG/SHORT w tym cyklu — radar pusty (czekam na skan / sesję).</div>');
+      lines.push('<div>Brak LONG/SHORT w tym cyklu — radar sygnałów pusty (skan / sesja).</div>');
     } else {
       ranked.slice(0, 6).forEach(function (r, idx) {
         var g = r.g;
@@ -77,6 +117,8 @@
       });
     }
 
+    lines = lines.concat(posLines());
+
     var html = lines.join('');
     if (html === last) return;
     last = html;
@@ -85,8 +127,7 @@
 
   function boot() {
     render();
-    setInterval(render, 3000);
-    // po zmianie taba na pulpit — odswiez
+    setInterval(render, 2500);
     document.addEventListener('click', function (ev) {
       var t = ev.target;
       if (!t) return;

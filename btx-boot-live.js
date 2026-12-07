@@ -1,9 +1,10 @@
 /**
- * BTX Boot Live gp10 + neutralizacja starego universe-sync (seed 700)
+ * BTX Boot Live gp11 — overlays UI + radar + truth
  */
 (function (global) {
   'use strict';
-  if (global.__BTX_BOOT_LIVE__) return;
+  if (global.__BTX_BOOT_LIVE_GP11__) return;
+  global.__BTX_BOOT_LIVE_GP11__ = true;
   global.__BTX_BOOT_LIVE__ = true;
 
   function neutralizeUniverse() {
@@ -46,18 +47,6 @@
           } catch (e) {}
         };
       }
-      if (global.BTX_UNI && global.BTX_UNI.list) {
-        fixList(global.BTX_UNI.list);
-        global.BTX_UNI.apply = function () {
-          try {
-            fixList(global.BTX_UNI.list);
-            global.SYMBOLS = global.BTX_UNI.list.map(function (m) {
-              var px = livePx(m.s);
-              return { s: m.s, n: m.n, t: m.t, b: px != null ? px : m.b, v: m.v, mkt: m.mkt, xtb: m.xtb, ccy: m.ccy };
-            });
-          } catch (e) {}
-        };
-      }
       (global.SYMBOLS || []).forEach(function (m) {
         if (!m || !m.s) return;
         var px = livePx(m.s);
@@ -75,7 +64,9 @@
     'btx-canon-enforce.js?v=gp10',
     'chart-live.js?v=gp10',
     'universe-sync.js?v=live2',
-    'btx-signal-sticky.js?v=gp10'
+    'btx-signal-sticky.js?v=gp10',
+    'skip-reason-ui.js?v=radar3',
+    'btx-ui-overlays.js?v=ui1'
   ];
 
   function loadNext(i) {
