@@ -1,10 +1,11 @@
 /**
- * Radar vs kolejka — sygnały + otwarte pozycje na Pulpicie.
+ * Radar — propozycje LONG/SHORT + skip + otwarte pozycje.
+ * rankTop() zwraca tablicę sygnałów (nie {g,q}).
  */
 (function (global) {
   'use strict';
-  if (global.__BTX_SKIP_UI_V2__) return;
-  global.__BTX_SKIP_UI_V2__ = true;
+  if (global.__BTX_SKIP_UI_V3__) return;
+  global.__BTX_SKIP_UI_V3__ = true;
   global.__BTX_SKIP_UI__ = true;
 
   var ROOT = 'btx-skip-panel';
@@ -40,6 +41,39 @@
     return el;
   }
 
+  function asList(ranked) {
+    if (!ranked || !ranked.length) return [];
+    return ranked.map(function (r) {
+      // rankTop → g; stare API → {g,q}
+      return r && r.g ? r.g : r;
+    }).filter(function (g) { return g && g.sym; });
+  }
+
+  function collect() {
+    var list = [];
+    try {
+      if (global.BTX_ENTRY && typeof global.BTX_ENTRY.rankTop === 'function') {
+        list = asList(global.BTX_ENTRY.rankTop());
+      }
+    } catch (e) {}
+    if (!list.length && global.ST && global.ST.sig) {
+      list = (global.ST.sig || [])
+        .filter(function (g) { return g && (g.side === 'LONG' || g.side === 'SHORT'); })
+        .slice()
+        .sort(function (a, b) { return (b.strength || 0) - (a.strength || 0); });
+    }
+    // dopisz sticky-only (plan XTB), jeśli nie ma w liście
+    try {
+      (global.ST && global.ST.sig || []).forEach(function (g) {
+        if (!g || (g.side !== 'LONG' && g.side !== 'SHORT')) return;
+        if (!g.sticky && !g.stickyOnly) return;
+        if (list.some(function (x) { return x.sym === g.sym && x.side === g.side; })) return;
+        list.push(g);
+      });
+    } catch (e2) {}
+    return list;
+  }
+
   function posLines() {
     var ST = global.ST || {};
     var pos = ST.pos || {};
@@ -73,8 +107,7 @@
         '<div style="margin:3px 0"><b style="color:#fff">' + sym + '</b> ' + p.side +
         ' ×' + p.qty + ' @ ' + Number(p.entry).toFixed(4) +
         ' → ' + Number(px).toFixed(4) +
-        ' · P/L <span style="color:' + col + '">' + (pnl >= 0 ? '+' : '') + Number(pnl).toFixed(2) + '</span>' +
-        (p.bars != null ? ' · bars ' + p.bars : '') + '</div>'
+        ' · P/L <span style="color:' + col + '">' + (pnl >= 0 ? '+' : '') + Number(pnl).toFixed(2) + '</span></div>'
       );
     });
     return lines;
@@ -84,36 +117,35 @@
     var el = ensureEl();
     if (!el) return;
 
-    var ranked = [];
-    try {
-      if (global.BTX_ENTRY && typeof global.BTX_ENTRY.rankTop === 'function') {
-        ranked = global.BTX_ENTRY.rankTop() || [];
-      } else if (global.ST && global.ST.sig) {
-        ranked = (global.ST.sig || [])
-          .filter(function (g) { return g && (g.side === 'LONG' || g.side === 'SHORT'); })
-          .map(function (g) { return { g: g, q: (g.strength || 0) * 20 }; })
-          .sort(function (a, b) { return b.q - a.q; });
-      }
-    } catch (e) {}
-
+    var ranked = collect();
     var lines = [];
     lines.push('<div style="font-size:15px;font-weight:800;color:#fef3c7;margin-bottom:8px">RADAR SYGNAŁÓW → KOLEJKA OTWARCIA</div>');
-    lines.push('<div style="color:#fcd34d;margin-bottom:8px;font-size:12px">Sygnały + czy mogą wejść w pozycję. Niżej: otwarte pozycje paper.</div>');
+    lines.push('<div style="color:#fcd34d;margin-bottom:8px;font-size:12px">Propozycje daytrade (paper / plan XTB). SKIP = nie wejdzie auto.</div>');
 
     if (!ranked.length) {
-      lines.push('<div>Brak LONG/SHORT w tym cyklu — radar sygnałów pusty (skan / sesja).</div>');
+      lines.push('<div>Brak LONG/SHORT w tym cyklu — uruchom <b>Wykonaj cykl</b> / Auto albo poczekaj na sesję.</div>');
     } else {
-      ranked.slice(0, 6).forEach(function (r, idx) {
-        var g = r.g;
+      ranked.slice(0, 8).forEach(function (g, idx) {
         var skip = '';
         try {
           if (global.BTX_ENTRY && global.BTX_ENTRY.skipReason) skip = global.BTX_ENTRY.skipReason(g) || '';
         } catch (e2) {}
-        var tag = skip
-          ? ('<span style="color:#f87171;font-weight:700">SKIP: ' + skip + '</span>')
-          : '<span style="color:#4ade80;font-weight:700">W KOLEJCE / może OPEN</span>';
-        lines.push('<div style="margin:4px 0">' + (idx + 1) + '. <b style="color:#fff">' + g.sym + '</b> ' +
-          g.side + ' · siła ' + (g.strength || 0) + ' — ' + tag + '</div>');
+        var tag;
+        if (g.stickyOnly || (g.sticky && skip)) {
+          tag = '<span style="color:#38bdf8;font-weight:700">PLAN XTB (sticky)</span>';
+        } else if (skip) {
+          tag = '<span style="color:#f87171;font-weight:700">SKIP: ' + skip + '</span>';
+        } else {
+          tag = '<span style="color:#4ade80;font-weight:700">W KOLEJCE / może OPEN</span>';
+        }
+        var why = (g.why || '').toString().slice(0, 90);
+        lines.push(
+          '<div style="margin:6px 0;padding:6px 8px;border-radius:8px;background:rgba(0,0,0,.25)">' +
+          (idx + 1) + '. <b style="color:#fff">' + g.sym + '</b> ' + g.side +
+          ' · siła <b>' + (g.strength || 0) + '</b> — ' + tag +
+          (why ? '<div style="color:#a8a29e;font-size:11px;margin-top:2px">' + why + '</div>' : '') +
+          '</div>'
+        );
       });
     }
 
@@ -127,15 +159,16 @@
 
   function boot() {
     render();
-    setInterval(render, 2500);
+    setInterval(render, 2000);
     document.addEventListener('click', function (ev) {
       var t = ev.target;
       if (!t) return;
+      if (t.id === 'btn-cycle' || (t.closest && t.closest('#btn-cycle'))) setTimeout(render, 400);
       var b = t.closest && t.closest('[data-tab="desk"]');
       if (b) setTimeout(render, 100);
     }, true);
   }
 
-  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', function () { setTimeout(boot, 500); });
-  else setTimeout(boot, 500);
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', function () { setTimeout(boot, 400); });
+  else setTimeout(boot, 400);
 })(typeof window !== 'undefined' ? window : globalThis);
