@@ -74,34 +74,16 @@
 (function () {
   if (!document.querySelector('script[src*="btx-boot-live"]')) {
     var s = document.createElement('script');
-    s.src = 'btx-boot-live.js?v=gp13';
+    s.src = 'btx-boot-live.js?v=gp14';
     s.async = false;
     document.head.appendChild(s);
   }
-  var r = document.createElement('script');
-  r.src = 'skip-reason-ui.js?v=radar4';
-  r.async = false;
-  document.head.appendChild(r);
-  var o = document.createElement('script');
-  o.src = 'btx-ui-overlays.js?v=ui1';
-  o.async = false;
-  document.head.appendChild(o);
-  if (!document.querySelector('script[src*="btx-live-bridge"]')) {
-    var b = document.createElement('script');
-    b.src = 'btx-live-bridge.js?v=lb1';
-    b.async = false;
-    document.head.appendChild(b);
-  }
-  if (!document.querySelector('script[src*="btx-daytrader-boost"]')) {
-    var d = document.createElement('script');
-    d.src = 'btx-daytrader-boost.js?v=dtb2';
-    d.async = false;
-    document.head.appendChild(d);
-  }
-  if (!document.querySelector('script[src*="btx-trail-tp"]')) {
-    var t = document.createElement('script');
-    t.src = 'btx-trail-tp.js?v=tt1';
-    t.async = false;
-    document.head.appendChild(t);
-  }
+  ['btx-trail-tp.js?v=tt1','btx-stop-cool.js?v=sc1','btx-dt-desk.js?v=desk1','btx-daytrader-boost.js?v=dtb2'].forEach(function(src){
+    var base = src.split('?')[0];
+    if (document.querySelector('script[src*="'+base+'"]')) return;
+    var x = document.createElement('script');
+    x.src = src;
+    x.async = false;
+    document.head.appendChild(x);
+  });
 })();
