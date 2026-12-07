@@ -72,22 +72,19 @@
 })();
 
 (function () {
-  if (document.querySelector('script[src*="btx-boot-live"]')) return;
-  var s = document.createElement('script');
-  s.src = 'btx-boot-live.js?v=gp11';
-  s.async = false;
-  document.head.appendChild(s);
-})();
-
-(function () {
-  // bezpośredni load overlays (gdy boot już był gp10)
-  ['skip-reason-ui.js?v=radar3', 'btx-ui-overlays.js?v=ui1'].forEach(function (src) {
-    var base = src.split('?')[0];
-    if (document.querySelector('script[src*="' + base + '"][src*="radar3"],script[src*="' + base + '"][src*="ui1"]')) return;
-    // allow reload with new version
+  if (!document.querySelector('script[src*="btx-boot-live"]')) {
     var s = document.createElement('script');
-    s.src = src;
+    s.src = 'btx-boot-live.js?v=gp11';
     s.async = false;
     document.head.appendChild(s);
-  });
+  }
+  // radar v3 zawsze (naprawa rankTop)
+  var r = document.createElement('script');
+  r.src = 'skip-reason-ui.js?v=radar4';
+  r.async = false;
+  document.head.appendChild(r);
+  var o = document.createElement('script');
+  o.src = 'btx-ui-overlays.js?v=ui1';
+  o.async = false;
+  document.head.appendChild(o);
 })();
