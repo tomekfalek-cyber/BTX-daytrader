@@ -1,11 +1,11 @@
 /**
- * BTX Boot Live gp12 — overlays + radar + sticky + live-bridge + daytrader-boost
+ * BTX Boot Live gp13 — truth + sticky + boost + trail/partial
  */
 (function (global) {
   'use strict';
-  if (global.__BTX_BOOT_LIVE_GP12__) return;
+  if (global.__BTX_BOOT_LIVE_GP13__) return;
+  global.__BTX_BOOT_LIVE_GP13__ = true;
   global.__BTX_BOOT_LIVE_GP12__ = true;
-  global.__BTX_BOOT_LIVE_GP11__ = true;
   global.__BTX_BOOT_LIVE__ = true;
 
   function neutralizeUniverse() {
@@ -40,7 +40,8 @@
     'skip-reason-ui.js?v=radar4',
     'btx-ui-overlays.js?v=ui1',
     'btx-live-bridge.js?v=lb1',
-    'btx-daytrader-boost.js?v=dtb1'
+    'btx-daytrader-boost.js?v=dtb2',
+    'btx-trail-tp.js?v=tt1'
   ];
 
   function loadNext(i) {
