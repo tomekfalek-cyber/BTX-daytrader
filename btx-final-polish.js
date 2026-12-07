@@ -78,7 +78,6 @@
     s.async = false;
     document.head.appendChild(s);
   }
-  // radar v3 zawsze (naprawa rankTop)
   var r = document.createElement('script');
   r.src = 'skip-reason-ui.js?v=radar4';
   r.async = false;
@@ -87,4 +86,10 @@
   o.src = 'btx-ui-overlays.js?v=ui1';
   o.async = false;
   document.head.appendChild(o);
+  if (!document.querySelector('script[src*="btx-live-bridge"]')) {
+    var b = document.createElement('script');
+    b.src = 'btx-live-bridge.js?v=lb1';
+    b.async = false;
+    document.head.appendChild(b);
+  }
 })();

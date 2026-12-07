@@ -1,5 +1,5 @@
 /**
- * BTX Boot Live gp11 — overlays UI + radar + sticky v4
+ * BTX Boot Live gp11 — overlays + radar + sticky + live-bridge
  */
 (function (global) {
   'use strict';
@@ -37,7 +37,8 @@
     'universe-sync.js?v=live2',
     'btx-signal-sticky.js?v=sticky4',
     'skip-reason-ui.js?v=radar4',
-    'btx-ui-overlays.js?v=ui1'
+    'btx-ui-overlays.js?v=ui1',
+    'btx-live-bridge.js?v=lb1'
   ];
 
   function loadNext(i) {
