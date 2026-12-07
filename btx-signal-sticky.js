@@ -1,11 +1,12 @@
 /**
- * BTX Signal Sticky v3
- * - Plan XTB 12 min, restore LIVE series, sync cen
- * - defineProperty na cycle: każda reassignment dostaje warstwę sticky
+ * BTX Signal Sticky v4
+ * - Plan XTB 12 min, bez powielania "STICKY plan XTB" w why
+ * - defineProperty na cycle
  */
 (function (global) {
   'use strict';
-  if (global.__BTX_SIGNAL_STICKY_V3__) return;
+  if (global.__BTX_SIGNAL_STICKY_V4__) return;
+  global.__BTX_SIGNAL_STICKY_V4__ = true;
   global.__BTX_SIGNAL_STICKY_V3__ = true;
   global.__BTX_SIGNAL_STICKY_V2__ = true;
   global.__BTX_SIGNAL_STICKY__ = true;
@@ -22,6 +23,21 @@
     var ST = global.ST || (global.ST = {});
     if (!ST.stickySig) ST.stickySig = {};
     return ST.stickySig;
+  }
+
+  function cleanWhy(w) {
+    w = (w || '').toString();
+    w = w.replace(/(?:\s*·\s*)?(?:STICKY plan XTB\s*\(~?\d+\s*min\)|okno XTB\s*~\d+\s*min)/gi, '');
+    var parts = w.split(/\s*·\s*/).map(function (x) { return x.trim(); }).filter(Boolean);
+    var seen = {}, out = [];
+    parts.forEach(function (p) {
+      var k = p.toLowerCase();
+      if (seen[k]) return;
+      if (/^sticky/i.test(p)) return;
+      seen[k] = 1;
+      out.push(p);
+    });
+    return out.slice(0, 6).join(' · ');
   }
 
   function restoreLiveSeries() {
@@ -66,7 +82,7 @@
       bag[g.sym] = {
         side: g.side,
         strength: Math.max((prev && prev.side === g.side && prev.strength) || 0, g.strength || 0),
-        why: g.why || (prev && prev.why) || '',
+        why: cleanWhy(g.why || (prev && prev.why) || ''),
         price: g.price, atr: g.atr, htf: g.htf,
         name: g.name, type: g.type, mkt: g.mkt,
         since: (prev && prev.side === g.side && prev.since) || t,
@@ -92,7 +108,7 @@
       if (cur && (cur.side === 'LONG' || cur.side === 'SHORT')) {
         cur.sticky = true;
         cur.stickyLeftMin = leftMin;
-        cur.why = (cur.why || '') + (cur.why ? ' · ' : '') + 'okno XTB ~' + leftMin + ' min';
+        cur.why = cleanWhy(cur.why || s.why || '');
         return;
       }
       var g = {
@@ -100,7 +116,7 @@
         price: s.price, atr: s.atr, htf: s.htf,
         trend: s.side === 'LONG' ? 'UP' : 'DN',
         side: s.side, strength: s.strength,
-        why: (s.why || '') + ' · STICKY plan XTB (~' + leftMin + ' min)',
+        why: cleanWhy(s.why || ''),
         sticky: true, stickyOnly: true, stickyLeftMin: leftMin, stickyAgeMin: ageMin
       };
       try {
@@ -124,7 +140,7 @@
       if (!el) {
         el = document.createElement('div');
         el.id = 'btx-xtb-sticky-plan';
-        el.style.cssText = 'position:fixed;bottom:140px;right:12px;z-index:9988;max-width:300px;padding:10px 12px;border-radius:10px;font-size:11px;line-height:1.35;background:rgba(15,23,42,.96);border:1px solid rgba(251,191,36,.45);color:#fde68a;box-shadow:0 4px 20px rgba(0,0,0,.4)';
+        el.style.cssText = 'position:fixed;bottom:140px;right:12px;z-index:9988;max-width:280px;max-height:160px;overflow:hidden;padding:10px 12px;border-radius:10px;font-size:11px;line-height:1.35;background:rgba(15,23,42,.96);border:1px solid rgba(251,191,36,.45);color:#fde68a;box-shadow:0 4px 20px rgba(0,0,0,.4)';
         document.body.appendChild(el);
       }
       if (!g) {
@@ -134,12 +150,14 @@
       }
       var sideCol = g.side === 'LONG' ? '#86efac' : '#fca5a5';
       el.style.borderColor = g.side === 'LONG' ? 'rgba(52,211,153,.5)' : 'rgba(248,113,113,.5)';
+      var whyShort = cleanWhy(g.why || '');
+      if (whyShort.length > 140) whyShort = whyShort.slice(0, 137) + '…';
       el.innerHTML = '<b style="color:#fbbf24">PLAN XTB</b> · <span style="color:' + sideCol + '"><b>' +
         g.side + ' ' + g.sym + '</b></span> · siła ' + (g.strength || 0) + '/3' +
         (g.stickyOnly ? ' · sticky' : ' · świeży') +
         '<br>Cena ~' + (g.price != null ? Number(g.price).toFixed(4) : '—') +
         (g.stickyLeftMin != null ? ' · jeszcze ~' + g.stickyLeftMin + ' min' : '') +
-        '<br><span style="color:#cbd5e1">' + (g.why || '') + '</span>' +
+        (whyShort ? '<br><span style="color:#cbd5e1">' + whyShort + '</span>' : '') +
         '<br><span style="color:#94a3b8;font-size:10px">Paper ≠ XTB. Kopiuj tylko gdy setup widać u brokera.</span>';
     } catch (e) {}
   }
@@ -192,9 +210,7 @@
         configurable: true,
         enumerable: true,
         get: function () { return _cycleImpl; },
-        set: function (fn) {
-          _cycleImpl = wrapCycleFn(fn);
-        }
+        set: function (fn) { _cycleImpl = wrapCycleFn(fn); }
       });
       _cycleTrapped = true;
     } catch (e) {
@@ -252,7 +268,8 @@
     apply: applyToST,
     restore: restoreLiveSeries,
     syncPrices: syncSymbolPrices,
-    store: store
+    store: store,
+    cleanWhy: cleanWhy
   };
 
   if (document.readyState === 'loading') {
