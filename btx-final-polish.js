@@ -74,7 +74,7 @@
 (function () {
   if (!document.querySelector('script[src*="btx-boot-live"]')) {
     var s = document.createElement('script');
-    s.src = 'btx-boot-live.js?v=gp12';
+    s.src = 'btx-boot-live.js?v=gp13';
     s.async = false;
     document.head.appendChild(s);
   }
@@ -94,8 +94,14 @@
   }
   if (!document.querySelector('script[src*="btx-daytrader-boost"]')) {
     var d = document.createElement('script');
-    d.src = 'btx-daytrader-boost.js?v=dtb1';
+    d.src = 'btx-daytrader-boost.js?v=dtb2';
     d.async = false;
     document.head.appendChild(d);
+  }
+  if (!document.querySelector('script[src*="btx-trail-tp"]')) {
+    var t = document.createElement('script');
+    t.src = 'btx-trail-tp.js?v=tt1';
+    t.async = false;
+    document.head.appendChild(t);
   }
 })();
