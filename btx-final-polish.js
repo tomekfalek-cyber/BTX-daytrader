@@ -74,7 +74,7 @@
 (function () {
   if (!document.querySelector('script[src*="btx-boot-live"]')) {
     var s = document.createElement('script');
-    s.src = 'btx-boot-live.js?v=gp11';
+    s.src = 'btx-boot-live.js?v=gp12';
     s.async = false;
     document.head.appendChild(s);
   }
@@ -91,5 +91,11 @@
     b.src = 'btx-live-bridge.js?v=lb1';
     b.async = false;
     document.head.appendChild(b);
+  }
+  if (!document.querySelector('script[src*="btx-daytrader-boost"]')) {
+    var d = document.createElement('script');
+    d.src = 'btx-daytrader-boost.js?v=dtb1';
+    d.async = false;
+    document.head.appendChild(d);
   }
 })();
