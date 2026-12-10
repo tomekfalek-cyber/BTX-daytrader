@@ -99,7 +99,7 @@
     if (!el) {
       el = document.createElement('div');
       el.id = 'btx-finance-badge';
-      el.style.cssText = 'position:fixed;bottom:92px;right:12px;z-index:9989;padding:5px 9px;border-radius:8px;font-size:10px;background:rgba(15,23,42,.92);border:1px solid rgba(52,211,153,.25);color:#a7f3d0;max-width:260px;opacity:.9';
+      el.style.cssText = 'position:fixed;top:78px;right:12px;z-index:8998;padding:4px 8px;border-radius:8px;font-size:9px;background:rgba(15,23,42,.88);border:1px solid rgba(52,211,153,.22);color:#a7f3d0;max-width:220px;opacity:.85;pointer-events:none';
       document.body.appendChild(el);
     }
     var rate = liveEurUsd();
