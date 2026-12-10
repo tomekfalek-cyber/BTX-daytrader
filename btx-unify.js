@@ -278,7 +278,7 @@
 
   function fixSeeds() {
     var seeds = {
-      ASML: 1215, SAP: 188, 'SIE.DE': 258,
+      ASML: 1215, SAP: 187.5, 'SIE.DE': 258,
       NVDA: 150, TSLA: 410, META: 645, AAPL: 352, QQQ: 660, SPY: 735, ANT: 83,
       EURUSD: 1.08, GBPUSD: 1.27, USDJPY: 150
     };
