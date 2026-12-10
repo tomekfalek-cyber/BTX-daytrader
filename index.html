@@ -141,8 +141,12 @@ details.gl p{margin-top:10px;line-height:1.75;color:var(--tx2);font-size:12.8px}
 .llm ul{margin:4px 0 0 18px;color:var(--tx2);font-size:12.5px;line-height:1.65}
 .llm p{color:var(--tx2);font-size:12.8px}
 </style><style>
-#btx-usd-badge,#btx-finance-badge{top:auto!important;bottom:52px!important;right:12px!important;z-index:9990!important;max-width:260px!important}
-#btx-finance-badge{bottom:92px!important}
+/* Badge konta/danych — PRAWA GÓRA, nie zasłaniają dolnych ikon */
+#btx-usd-badge{top:12px!important;right:12px!important;bottom:auto!important;left:auto!important;z-index:9000!important;max-width:240px!important;pointer-events:none!important}
+#btx-finance-badge{top:78px!important;right:12px!important;bottom:auto!important;left:auto!important;z-index:8998!important;max-width:220px!important;pointer-events:none!important}
+#btx-live-truth-badge{top:44px!important;right:12px!important;bottom:auto!important;left:auto!important;z-index:8999!important;max-width:220px!important;max-height:72px!important;overflow:hidden!important;pointer-events:none!important}
+#btx-data-mode-badge{display:none!important}
+.btx-live-dot{display:none!important}
 </style>
 </head><body><div class="app">
 <aside><div class="brand"><div class="m">B</div><div><b>BTX</b> <span style="color:var(--red)">DayTrader</span><sub>Akcje · ETF · FX</sub></div></div>
@@ -1732,30 +1736,34 @@ function btCsvRun(file){
 </script>
 
 <!-- BTX audit: jedna warstwa cen/wykresów (nie zmienia reguł sygnałów / risk) -->
-<script src="btx-all-quotes.js?v=audit2"></script>
-<script src="btx-finance-guard.js?v=audit2"></script>
-<script src="btx-usd-display.js?v=audit2"></script>
-<script src="chart-live.js?v=audit2"></script>
-<script src="xtb-price-align.js?v=audit2"></script>
-<script src="price-guard.js?v=audit2"></script>
-<script src="live-eu-listing-fix.js?v=audit2"></script>
-<script src="btx-unify.js?v=audit2"></script>
-<script src="live-prices.js?v=audit2"></script>
-<script src="btx-price-xtb.js?v=audit2"></script>
-<script src="btx-live-truth.js?v=audit2"></script>
-<script src="btx-data-contract.js?v=audit2"></script>
-<script src="btx-ux-boost.js?v=audit2"></script>
-<script src="btx-final-polish.js?v=audit2"></script>
+<script src="btx-all-quotes.js?v=fixui3"></script>
+<script src="btx-finance-guard.js?v=fixui3"></script>
+<script src="btx-usd-display.js?v=fixui3"></script>
+<script src="chart-live.js?v=fixui3"></script>
+<script src="xtb-price-align.js?v=fixui3"></script>
+<script src="price-guard.js?v=fixui3"></script>
+<script src="live-eu-listing-fix.js?v=fixui3"></script>
+<script src="btx-unify.js?v=fixui3"></script>
+<script src="live-prices.js?v=fixui3"></script>
+<script src="btx-price-xtb.js?v=fixui3"></script>
+<script src="btx-live-truth.js?v=fixui3"></script>
+<script src="btx-data-contract.js?v=fixui3"></script>
+<script src="btx-ux-boost.js?v=fixui3"></script>
+<script src="btx-final-polish.js?v=fixui3"></script>
 <script>
 (function(){
   function moveBadges(){
     var u=document.getElementById('btx-usd-badge');
     var f=document.getElementById('btx-finance-badge');
-    if(u){u.style.top='auto';u.style.bottom='52px';u.style.right='12px';u.style.zIndex='9990';}
-    if(f){f.style.top='auto';f.style.bottom='92px';f.style.right='12px';f.style.zIndex='9989';}
+    var t=document.getElementById('btx-live-truth-badge');
+    if(u){u.style.top='12px';u.style.bottom='auto';u.style.right='12px';u.style.left='auto';u.style.zIndex='9000';}
+    if(f){f.style.top='78px';f.style.bottom='auto';f.style.right='12px';f.style.left='auto';f.style.zIndex='8998';}
+    if(t){t.style.top='44px';t.style.bottom='auto';t.style.right='12px';t.style.left='auto';t.style.zIndex='8999';t.style.maxHeight='72px';t.style.overflow='hidden';}
+    document.querySelectorAll('.btx-live-dot').forEach(function(n){n.remove();});
+    var d=document.getElementById('btx-data-mode-badge'); if(d) d.remove();
   }
   setInterval(moveBadges,2000);
-  setTimeout(moveBadges,500);
+  setTimeout(moveBadges,400);
 })();
 </script>
 
