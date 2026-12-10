@@ -176,3 +176,16 @@ Dlaczego ceny w bocie bywają inne niż w xStation i co z tym zrobiono:
 | Dane DEMO są syntetyczne | Oznaczone w panelu jako „DEMO (nie do zleceń)” |
 
 Uwaga: dostępność `ANT.US` (Anthropic, Nasdaq od 19.11.2026) w ofercie XTB sprawdź w xStation. Nowe notowania XTB dodaje z opóźnieniem.
+
+## Dane rynkowe vs XTB (ważne)
+
+- **Wykres i sygnały** korzystają z **Twelve Data** (świece **5 minut**, listing z `exchange` / `mic_code` dla EU).
+- **XTB xStation** pokazuje **CFD** (własny feed + spread) — cena i kształt mogą się różnić; to nie błąd samego scoringu.
+- Bez klucza Twelve Data bot może pokazywać **DEMO** (syntetyczne świece) — **nie kopiuj wtedy poziomów na XTB**.
+- W zakładce wykresu etykieta: `LIVE 5m · Twelve Data` albo `DEMO`.
+- Opcjonalnie kalibracja vs XTB: panel cen / `price-guard.js`.
+
+## UI (audit)
+
+- `index.html` to **pełny pulpit** (nie cienki loader ze starego SHA).
+- Warstwa cen: `chart-live.js`, `live-prices.js`, `btx-live-truth.js`, `btx-data-contract.js` (spójność listingu).
