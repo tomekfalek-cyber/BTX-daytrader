@@ -250,13 +250,13 @@
 
   async function refreshAll() {
     if (busy || document.hidden) return;
-    if (now() - lastFull < 20000) return;
+    if (now() - lastFull < 12000) return;
     busy = true; lastFull = now();
     try {
       var order = Object.keys(SPEC).filter(function (k) { return k !== 'SIE'; });
       for (var i = 0; i < order.length; i++) {
         await refreshOne(order[i]);
-        await new Promise(function (r) { setTimeout(r, 280); });
+        await new Promise(function (r) { setTimeout(r, 200); });
       }
       saveLast(); badge();
       try { if (typeof global.render === 'function') global.render(); } catch (eR) {}
@@ -313,7 +313,7 @@
     if (!el) {
       el = document.createElement('div');
       el.id = 'btx-live-truth-badge';
-      el.style.cssText = 'position:fixed;bottom:10px;left:10px;z-index:10001;padding:8px 10px;border-radius:8px;font-size:10px;background:rgba(15,23,42,.96);border:1px solid rgba(52,211,153,.5);color:#e2e8f0;max-width:460px;max-height:42vh;overflow:auto;line-height:1.4';
+      el.style.cssText = 'position:fixed;top:44px;right:12px;z-index:8999;padding:4px 8px;border-radius:8px;font-size:9px;background:rgba(15,23,42,.88);border:1px solid rgba(52,211,153,.3);color:#cbd5e1;max-width:220px;max-height:72px;overflow:hidden;line-height:1.25;opacity:.88;pointer-events:none';
       document.body.appendChild(el);
     }
     var rows = [], liveN = 0;
