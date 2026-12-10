@@ -53,6 +53,7 @@
     markLive: markLive,
     preferSeriesMid: preferSeriesMid,
     badgeFor: badgeFor,
-    note: 'Wykres i sygnały: Twelve Data 5m. XTB CFD może różnić się spreadem/feedem.'
+    note: 'Wykres i sygnały: Twelve Data 5m (timezone=Exchange). XTB CFD może różnić się spreadem/feedem.',
+    version: 'audit2'
   };
 })(typeof window !== 'undefined' ? window : globalThis);
