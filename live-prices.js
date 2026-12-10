@@ -147,8 +147,9 @@
       info[sym] = Object.assign(info[sym] || {}, { ok: false, err: 'brak klucza Twelve', errAt: now() });
       throw new Error('Brak klucza Twelve Data (Ustawienia)');
     }
+    var force = !!(arguments[1] && arguments[1].force);
     var cur = info[sym];
-    if (cur && cur.ok && cur.fetchedAt) {
+    if (!force && cur && cur.ok && cur.fetchedAt) {
       var m0 = symMeta(sym);
       if (now() - cur.fetchedAt < 45000 || (m0 && !sessionOpen(m0.mkt))) return (global.ST && global.ST.series && global.ST.series[sym]) || [];
     }
@@ -296,11 +297,160 @@
     return best;
   }
 
+
+  /* ── Yahoo quote (równolegle, bez limitu Twelve) — aktualna cena na skan ── */
+  function yahooSymbol(sym) {
+    var p = resolveTd(sym);
+    var map = {
+      NVDA: 'NVDA', ANT: 'ANT', TSLA: 'TSLA', META: 'META', AAPL: 'AAPL', QQQ: 'QQQ', SPY: 'SPY',
+      ASML: 'ASML.AS', SAP: 'SAP.DE', 'SIE.DE': 'SIE.DE', SIE: 'SIE.DE',
+      EURUSD: 'EURUSD=X', GBPUSD: 'GBPUSD=X', USDJPY: 'USDJPY=X'
+    };
+    return map[sym] || (p.mic === 'XETR' ? (p.symbol + '.DE') : (p.mic === 'XAMS' ? (p.symbol + '.AS') : p.symbol));
+  }
+
+  async function fetchYahooPrice(sym) {
+    var ysym = yahooSymbol(sym);
+    var urls = [
+      'https://query1.finance.yahoo.com/v8/finance/chart/' + encodeURIComponent(ysym) + '?interval=1m&range=1d',
+      'https://corsproxy.io/?' + encodeURIComponent('https://query1.finance.yahoo.com/v8/finance/chart/' + ysym + '?interval=1m&range=1d'),
+      'https://api.allorigins.win/raw?url=' + encodeURIComponent('https://query1.finance.yahoo.com/v8/finance/chart/' + encodeURIComponent(ysym) + '?interval=1m&range=1d')
+    ];
+    var lastErr = null;
+    for (var u = 0; u < urls.length; u++) {
+      try {
+        var r = await fetch(urls[u], { headers: { 'Accept': 'application/json' } });
+        if (!r.ok) { lastErr = 'HTTP ' + r.status; continue; }
+        var d = await r.json();
+        var res = d && d.chart && d.chart.result && d.chart.result[0];
+        if (!res || !res.meta) { lastErr = 'brak meta'; continue; }
+        var px = +(res.meta.regularMarketPrice || res.meta.postMarketPrice || 0);
+        if (!(px > 0) && res.indicators && res.indicators.quote && res.indicators.quote[0]) {
+          var c = res.indicators.quote[0].close || [];
+          for (var i = c.length - 1; i >= 0; i--) if (c[i] != null && +c[i] > 0) { px = +c[i]; break; }
+        }
+        if (!(px > 0)) { lastErr = 'px=0'; continue; }
+        // ASML sanity only
+        if (sym === 'ASML' && px < 500) { lastErr = 'ASML too low'; continue; }
+        return { px: px, src: 'yahoo', ccy: res.meta.currency || '', ts: now() };
+      } catch (e) { lastErr = e.message || String(e); }
+    }
+    throw new Error(lastErr || 'yahoo fail');
+  }
+
+  function applyLivePrice(sym, px, src) {
+    if (!(px > 0)) return false;
+    var ST = global.ST;
+    if (ST) {
+      ST.series = ST.series || {};
+      ST.liveSource = ST.liveSource || {};
+      var bars = ST.series[sym];
+      if (bars && bars.length) {
+        var last = bars[bars.length - 1];
+        last.c = px;
+        last.h = Math.max(last.h || px, px);
+        last.l = Math.min(last.l || px, px);
+        last.live = true;
+        last.src = src || 'live';
+      } else {
+        // minimal series so evaluate has price; full history filled later by Twelve
+        var seed = px;
+        bars = [];
+        for (var i = 0; i < 40; i++) bars.push({ t: now() - (40 - i) * 300000, o: seed, h: seed, l: seed, c: seed, v: 0, live: true, src: src });
+        ST.series[sym] = bars;
+      }
+      ST.liveSource[sym] = now();
+      try { if (ST.pos && ST.pos[sym]) ST.pos[sym].cp = px; } catch (e0) {}
+    }
+    var p = resolveTd(sym);
+    info[sym] = {
+      ok: true, price: px, barC: px, barT: now(), fetchedAt: now(),
+      err: '', src: src || 'live', ccy: (p && p.expectCcy) || ''
+    };
+    return true;
+  }
+
+  /**
+   * Obowiązkowe odświeżenie WSZYSTKICH instrumentów przed skanem.
+   * 1) Yahoo równolegle (aktualna cena)
+   * 2) Twelve time_series force dla braków serii / co N skanów
+   */
+  async function refreshAllForScan() {
+    var list = global.SYMBOLS || [];
+    if (!list.length) return { ok: 0, fail: 0 };
+    var ok = 0, fail = 0, details = [];
+    // Phase 1: parallel Yahoo
+    await Promise.all(list.map(async function (m) {
+      try {
+        var q = await fetchYahooPrice(m.s);
+        if (applyLivePrice(m.s, q.px, 'yahoo')) {
+          ok++;
+          details.push(m.s + '=' + q.px);
+        } else { fail++; }
+      } catch (e) {
+        fail++;
+        details.push(m.s + ':fail');
+      }
+    }));
+    // Phase 2: Twelve series for symbols without enough bars (evaluate needs 30+)
+    if (getKey() && now() >= cooldownUntil) {
+      for (var i = 0; i < list.length; i++) {
+        var m = list[i];
+        var bars = global.ST && global.ST.series && global.ST.series[m.s];
+        var needSeries = !bars || bars.length < 30;
+        var inf = info[m.s];
+        var seriesStale = inf && inf.src === 'yahoo' && needSeries;
+        if (!needSeries && !seriesStale) continue;
+        if (now() < cooldownUntil) break;
+        try {
+          if (now() - lastReq < 900) await new Promise(function (r) { setTimeout(r, 900); });
+          await fetchTwelve(m.s, { force: true });
+          ok++;
+        } catch (e2) {
+          // leave yahoo price if any
+        }
+      }
+    }
+    try {
+      slog('SCAN prices LIVE ' + ok + '/' + list.length + (fail ? ' (fail ' + fail + ')' : ''), ok === list.length ? 'g' : 'i');
+    } catch (e3) {}
+    try { if (typeof global.render === 'function') global.render(); } catch (e4) {}
+    return { ok: ok, fail: fail, details: details };
+  }
+
   var wraps = 0;
-  function installGuards() { wraps++; }
+  var scanBusy = false;
+
+  function installGuards() {
+    wraps++;
+    // Wrap cycle: KAŻDY skan zaczyna od świeżych cen wszystkich instrumentów
+    if (typeof global.cycle === 'function' && !global.cycle.__btxScanPrices) {
+      var prevCycle = global.cycle;
+      global.cycle = function () {
+        var ctx = this, args = arguments;
+        if (scanBusy) {
+          // unikaj nakładania; i tak odpal poprzedni cycle po odświeżeniu w toku
+          return prevCycle.apply(ctx, args);
+        }
+        scanBusy = true;
+        var p = refreshAllForScan();
+        // cycle może być sync — odpal po odświeżeniu
+        return Promise.resolve(p).then(function () {
+          try { return prevCycle.apply(ctx, args); }
+          finally { scanBusy = false; }
+        }).catch(function () {
+          scanBusy = false;
+          try { return prevCycle.apply(ctx, args); } catch (e) {}
+        });
+      };
+      global.cycle.__btxScanPrices = true;
+      try { slog('SCAN: odświeżanie cen wszystkich symboli włączone przed każdym cyklem', 'g'); } catch (e) {}
+    }
+  }
 
   async function tick() {
     if (busy || document.hidden) return;
+    // Background: keep rotating Twelve history; scan uses Yahoo+force
     if (!providerIsTwelve()) return;
     var m = pickNext();
     if (!m) return;
@@ -316,6 +466,7 @@
       busy = false;
     }
   }
+
 
   function status(m) {
     var inf = info[m.s] || {};
@@ -398,6 +549,7 @@
 
   global.BTX_LIVE = {
     info: info, status: status, fetchTwelve: fetchTwelve, fetchHistory: fetchHistory, getKey: getKey, budget: budget,
+    refreshAllForScan: refreshAllForScan,
     isFresh: function (sym) { var m = symMeta(sym); return m ? status(m).ok : false; }
   };
 
