@@ -156,7 +156,7 @@
     var p = resolveTd(sym);
     var url = 'https://api.twelvedata.com/time_series?symbol=' + encodeURIComponent(p.symbol) +
       tdParams(p) +
-      '&interval=5min&outputsize=400&timezone=UTC&apikey=' + encodeURIComponent(key);
+      '&interval=5min&outputsize=400&timezone=Exchange&apikey=' + encodeURIComponent(key);
     reqTimes.push(now());
     lastReq = now();
     bumpBudget();
@@ -246,7 +246,7 @@
     var p = resolveTd(sym);
     var url = 'https://api.twelvedata.com/time_series?symbol=' + encodeURIComponent(p.symbol) +
       tdParams(p) +
-      '&interval=5min&outputsize=' + (size || 5000) + '&timezone=UTC&apikey=' + encodeURIComponent(key);
+      '&interval=5min&outputsize=' + (size || 5000) + '&timezone=Exchange&apikey=' + encodeURIComponent(key);
     reqTimes.push(now()); lastReq = now(); bumpBudget();
     var j = await (await fetch(url)).json();
     if (!j || j.status === 'error' || !j.values || !j.values.length) {
