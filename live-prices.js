@@ -193,8 +193,9 @@
       info[sym] = Object.assign(info[sym] || {}, { ok: false, err: 'za malo swiec (' + bars.length + ')', errAt: now() });
       throw new Error('Twelve [' + sym + ']: za malo swiec');
     }
-    if (p.expectCcy === 'EUR' && bars[bars.length - 1].c > 0 && bars[bars.length - 1].c < 400 && /ASML|SAP|SIE/.test(sym)) {
-      var lowMsg = 'podejrzana cena ' + bars[bars.length - 1].c + ' (zly listing? oczekiwano XAMS/XETR EUR)';
+    /* ASML (XAMS) zwykle >500 EUR. SAP/SIE (XETR) ~150–350 EUR — NIE wolno ich odrzucać tym filtrem (to psuło LIVE SAP). */
+    if (sym === 'ASML' && bars[bars.length - 1].c > 0 && bars[bars.length - 1].c < 500) {
+      var lowMsg = 'podejrzana cena ASML ' + bars[bars.length - 1].c + ' (oczekiwano listing XAMS EUR ~1000+)';
       info[sym] = Object.assign(info[sym] || {}, { ok: false, err: lowMsg, errAt: now(), permanent: false });
       slog('Twelve [' + sym + ']: ' + lowMsg, 'r');
       throw new Error('Twelve [' + sym + ']: ' + lowMsg);
@@ -220,7 +221,7 @@
           if (!(p.expectCcy && qj.currency && String(qj.currency).toUpperCase() !== String(p.expectCcy).toUpperCase())) {
             var qp = +(qj.close || qj.price || qj.last || 0);
             if (!(qp > 0) && qj.bid && qj.ask) qp = (+qj.bid + +qj.ask) / 2;
-            if (qp > 0 && !(p.expectCcy === 'EUR' && qp < 400 && /ASML|SAP|SIE/.test(sym))) {
+            if (qp > 0 && !(sym === 'ASML' && qp < 500)) {
               displayPx = qp; quoteSrc = 'quote';
             }
           }
