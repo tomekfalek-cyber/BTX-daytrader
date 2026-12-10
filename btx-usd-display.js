@@ -76,7 +76,9 @@
   }
 
   function moneyUsd(x) {
-    return '<span class="num">' + fmtUsd(x) + '</span> <span class="mut">USD</span>';
+    /* TYLKO zwykły tekst — render() używa textContent (HTML wyświetlałoby się jako kod). */
+    if (x == null || isNaN(x)) return '— USD';
+    return Number(x).toLocaleString('pl-PL', { maximumFractionDigits: 2, minimumFractionDigits: 2 }) + ' USD';
   }
 
   function patchFpx() {
@@ -118,7 +120,7 @@
     if (!el) {
       el = document.createElement('div');
       el.id = 'btx-usd-badge';
-      el.style.cssText = 'position:fixed;bottom:52px;right:12px;z-index:9990;padding:5px 9px;border-radius:8px;font-size:10px;background:rgba(15,23,42,.92);border:1px solid rgba(52,211,153,.3);color:#a7f3d0;max-width:260px;opacity:.95';
+      el.style.cssText = 'position:fixed;top:12px;right:12px;z-index:9000;padding:4px 8px;border-radius:8px;font-size:10px;background:rgba(15,23,42,.9);border:1px solid rgba(52,211,153,.25);color:#a7f3d0;max-width:240px;opacity:.9;pointer-events:none';
       document.body.appendChild(el);
     }
     var rate = eurusd();
