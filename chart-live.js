@@ -1,15 +1,19 @@
 /**
- * Chart Live — zakładka Wykres: prawdziwe świece 5m zamiast demo.
+ * Chart Live v2 (audit) — świece 5m z Twelve Data z poprawnym listingiem.
+ * Nie zmienia reguł sygnałów ani risku — tylko ST.series + etykieta LIVE/DEMO/STALE.
+ * Uwaga: to NIE jest feed XTB CFD; różnica vs xStation może wynikać ze spredu/CFD.
  */
 (function (global) {
   'use strict';
-  if (global.__BTX_CHART_LIVE__) return;
+  if (global.__BTX_CHART_LIVE_V2__) return;
+  global.__BTX_CHART_LIVE_V2__ = true;
   global.__BTX_CHART_LIVE__ = true;
 
   var cache = {};
   var busy = false;
   var lastSym = '';
 
+  /** Ta sama mapa co fetchReal / live-truth — unika złej giełdy (np. SAP bez XETR). */
   var TD = {
     NVDA: { symbol: 'NVDA', exchange: 'NASDAQ' },
     ANT: { symbol: 'ANT', exchange: 'NASDAQ' },
@@ -21,6 +25,7 @@
     ASML: { symbol: 'ASML', mic: 'XAMS' },
     SAP: { symbol: 'SAP', mic: 'XETR' },
     'SIE.DE': { symbol: 'SIE', mic: 'XETR' },
+    SIE: { symbol: 'SIE', mic: 'XETR' },
     EURUSD: { symbol: 'EUR/USD' },
     GBPUSD: { symbol: 'GBP/USD' },
     USDJPY: { symbol: 'USD/JPY' }
@@ -74,19 +79,49 @@
     return null;
   }
 
+  function buildTdUrl(sym, key) {
+    var p = TD[sym] || { symbol: sym };
+    var url = 'https://api.twelvedata.com/time_series?symbol=' + encodeURIComponent(p.symbol) +
+      '&interval=5min&outputsize=120&timezone=Exchange&apikey=' + encodeURIComponent(key);
+    if (p.mic) url += '&mic_code=' + encodeURIComponent(p.mic);
+    else if (p.exchange) url += '&exchange=' + encodeURIComponent(p.exchange);
+    return url;
+  }
+
+  function parseBars(values) {
+    var bars = [];
+    for (var i = values.length - 1; i >= 0; i--) {
+      var v = values[i];
+      var ds = String(v.datetime || '').replace(' ', 'T');
+      var t = new Date(ds).getTime();
+      if (!isFinite(t)) t = new Date(ds + 'Z').getTime();
+      var b = {
+        t: t,
+        o: +v.open, h: +v.high, l: +v.low, c: +v.close,
+        v: +(v.volume || 0),
+        live: true,
+        src: 'twelve'
+      };
+      if (isFinite(b.t) && b.c > 0) bars.push(b);
+    }
+    return bars;
+  }
+
   async function fetchBars(sym) {
     var key = getKey();
     if (!key) {
-      setInfo('<span style="color:#f87171">Brak klucza Twelve — wykres DEMO. Wpisz klucz w Ustawieniach.</span>');
+      setInfo('<span style="color:#f87171">Brak klucza Twelve — wykres DEMO (nie porównuj z XTB).</span>');
       return false;
     }
     if (busy) return false;
     var c = cache[sym];
     if (c && c.ok && now() - c.at < 3 * 60 * 1000) {
-      setInfo('<span style="color:#86efac">LIVE 5m</span> · ' + sym + ' · cache ' + Math.round((now() - c.at) / 1000) + 's');
+      setInfo('<span style="color:#86efac">LIVE 5m · Twelve Data</span> · ' + sym +
+        ' · cache ' + Math.round((now() - c.at) / 1000) + 's · ≠ feed XTB CFD');
       return true;
     }
 
+    // Prefer wspólny fetch z BTX_LIVE (ta sama seria co skaner)
     if (global.BTX_LIVE && typeof global.BTX_LIVE.fetchTwelve === 'function') {
       busy = true;
       setInfo('<span style="color:#fbbf24">Pobieram świece 5m…</span> ' + sym);
@@ -94,7 +129,9 @@
         await global.BTX_LIVE.fetchTwelve(sym);
         cache[sym] = { at: now(), ok: true };
         var age = seriesAgeMin(sym);
-        setInfo('<span style="color:#86efac">LIVE 5m</span> · ' + sym + (age != null ? ' · ostatnia świeca ' + age + ' min temu' : ''));
+        setInfo('<span style="color:#86efac">LIVE 5m · Twelve Data</span> · ' + sym +
+          (age != null ? ' · ostatnia świeca ~' + age + ' min' : '') +
+          ' · źródło ≠ XTB CFD');
         if (typeof global.drawCandles === 'function') global.drawCandles();
         return true;
       } catch (e) {
@@ -107,24 +144,12 @@
     busy = true;
     setInfo('<span style="color:#fbbf24">Pobieram świece 5m…</span> ' + sym);
     try {
-      var p = TD[sym] || { symbol: sym };
-      var url = 'https://api.twelvedata.com/time_series?symbol=' + encodeURIComponent(p.symbol) +
-        '&interval=5min&outputsize=120&timezone=UTC&apikey=' + encodeURIComponent(key);
-      if (p.mic) url += '&mic_code=' + encodeURIComponent(p.mic);
-      else if (p.exchange) url += '&exchange=' + encodeURIComponent(p.exchange);
+      var url = buildTdUrl(sym, key);
       var j = await (await fetch(url)).json();
       if (!j || j.status === 'error' || !j.values || !j.values.length) {
         throw new Error((j && j.message) || 'brak danych');
       }
-      var bars = [];
-      for (var i = j.values.length - 1; i >= 0; i--) {
-        var v = j.values[i];
-        var b = {
-          t: new Date(String(v.datetime).replace(' ', 'T') + 'Z').getTime(),
-          o: +v.open, h: +v.high, l: +v.low, c: +v.close, v: +(v.volume || 0), live: true
-        };
-        if (isFinite(b.t) && b.c > 0) bars.push(b);
-      }
+      var bars = parseBars(j.values);
       if (bars.length < 10) throw new Error('za mało świec (' + bars.length + ')');
       if (!global.ST) global.ST = {};
       global.ST.series = global.ST.series || {};
@@ -133,13 +158,14 @@
       global.ST.liveSource[sym] = now();
       cache[sym] = { at: now(), ok: true };
       var age2 = seriesAgeMin(sym);
-      setInfo('<span style="color:#86efac">LIVE 5m</span> · ' + sym + ' · ' + bars.length + ' świec' +
-        (age2 != null ? ' · ostatnia ' + age2 + ' min temu' : ''));
+      setInfo('<span style="color:#86efac">LIVE 5m · Twelve Data</span> · ' + sym +
+        (age2 != null ? ' · ostatnia świeca ~' + age2 + ' min' : '') +
+        ' · źródło ≠ XTB CFD');
       if (typeof global.drawCandles === 'function') global.drawCandles();
-      if (typeof global.render === 'function') try { global.render(); } catch (eR) {}
       return true;
     } catch (e2) {
-      setInfo('<span style="color:#f87171">Nie pobrano LIVE:</span> ' + (e2.message || e2) + ' · może być DEMO');
+      setInfo('<span style="color:#f87171">Nie pobrano LIVE:</span> ' + (e2.message || e2) +
+        ' · zostaje DEMO/lokalne');
       cache[sym] = { at: now(), ok: false };
       return false;
     } finally { busy = false; }
@@ -147,7 +173,11 @@
 
   function currentSym() {
     var sel = document.getElementById('chart-sym');
-    return (sel && sel.value) || (global.SYMBOLS && global.SYMBOLS[0] && global.SYMBOLS[0].s) || 'NVDA';
+    if (sel && sel.value) return sel.value;
+    try {
+      if (global.SYMBOLS && global.SYMBOLS[0]) return global.SYMBOLS[0].s;
+    } catch (e) {}
+    return 'NVDA';
   }
 
   function onChartVisible() {
@@ -159,8 +189,9 @@
         fetchBars(sym);
       } else {
         var age = seriesAgeMin(sym);
-        setInfo('<span style="color:#86efac">LIVE 5m</span> · ' + sym +
-          (age != null ? ' · ostatnia świeca ' + age + ' min temu' : ''));
+        setInfo('<span style="color:#86efac">LIVE 5m · Twelve Data</span> · ' + sym +
+          (age != null ? ' · ostatnia świeca ~' + age + ' min' : '') +
+          ' · źródło ≠ XTB CFD');
       }
     }
   }
@@ -189,7 +220,7 @@
           var el = document.getElementById('chart-info');
           if (el && !/LIVE|Pobieram|Brak klucza|Nie pobrano/.test(el.textContent || '')) {
             setInfo('<span style="color:#fbbf24">DEMO / lokalne świece</span> · ' + sym +
-              ' · wybierz instrument ponownie lub „Pobierz realne dane”');
+              ' · nie porównuj z XTB · klucz Twelve w Ustawieniach');
           }
         }
       };
@@ -219,7 +250,12 @@
     }, 60000);
   }
 
-  global.BTX_CHART_LIVE = { fetch: fetchBars, isLive: isLiveSeries };
+  global.BTX_CHART_LIVE = {
+    fetch: fetchBars,
+    isLive: isLiveSeries,
+    buildTdUrl: buildTdUrl,
+    TD_MAP: TD
+  };
 
   if (document.readyState === 'loading') {
     document.addEventListener('DOMContentLoaded', function () { setTimeout(boot, 700); });
