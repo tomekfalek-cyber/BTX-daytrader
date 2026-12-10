@@ -9,11 +9,11 @@
   try { delete global.__BTX_LIVE_TRUTH_V3__; } catch (e0) {}
 
   var SPEC = {
-    NVDA:    { td: 'NVDA',   exchange: 'NASDAQ', yahoo: 'NVDA',     ccy: 'USD', mkt: 'US', min: 80,    max: 250,  seed: 152,   dig: 2 },
+    NVDA:    { td: 'NVDA',   exchange: 'NASDAQ', yahoo: 'NVDA',     ccy: 'USD', mkt: 'US', min: 80,    max: 400,  seed: 152,   dig: 2 },
     ANT:     { td: 'ANT',    exchange: 'NASDAQ', yahoo: 'ANT',      ccy: 'USD', mkt: 'US', min: 10,    max: 200,  seed: 112,   dig: 2 },
     TSLA:    { td: 'TSLA',   exchange: 'NASDAQ', yahoo: 'TSLA',     ccy: 'USD', mkt: 'US', min: 150,   max: 600,  seed: 425,   dig: 2 },
     META:    { td: 'META',   exchange: 'NASDAQ', yahoo: 'META',     ccy: 'USD', mkt: 'US', min: 300,   max: 900,  seed: 646,   dig: 2 },
-    AAPL:    { td: 'AAPL',   exchange: 'NASDAQ', yahoo: 'AAPL',     ccy: 'USD', mkt: 'US', min: 150,   max: 450,  seed: 351,   dig: 2 },
+    AAPL:    { td: 'AAPL',   exchange: 'NASDAQ', yahoo: 'AAPL',     ccy: 'USD', mkt: 'US', min: 120,   max: 450,  seed: 230,   dig: 2 },
     QQQ:     { td: 'QQQ',    exchange: 'NASDAQ', yahoo: 'QQQ',      ccy: 'USD', mkt: 'US', min: 300,   max: 800,  seed: 666,   dig: 2 },
     SPY:     { td: 'SPY',    exchange: 'NYSE',   yahoo: 'SPY',      ccy: 'USD', mkt: 'US', min: 400,   max: 900,  seed: 739,   dig: 2 },
     ASML:    { td: 'ASML',   mic: 'XAMS',        yahoo: 'ASML.AS',  ccy: 'EUR', mkt: 'EU', min: 1000,  max: 2000, seed: 1226,  dig: 2 },
@@ -170,7 +170,7 @@
   async function fromTwelveSeries(sym) {
     var s = SPEC[sym]; if (!s) return null;
     var key = getTdKey(); if (!key) return null;
-    var url = 'https://api.twelvedata.com/time_series?symbol=' + encodeURIComponent(s.td) + '&interval=5min&outputsize=80&apikey=' + encodeURIComponent(key);
+    var url = 'https://api.twelvedata.com/time_series?symbol=' + encodeURIComponent(s.td) + '&interval=5min&outputsize=120&timezone=Exchange&apikey=' + encodeURIComponent(key);
     if (s.mic) url += '&mic_code=' + encodeURIComponent(s.mic);
     else if (s.exchange) url += '&exchange=' + encodeURIComponent(s.exchange);
     var j = await fetchJson(url, 10000);
