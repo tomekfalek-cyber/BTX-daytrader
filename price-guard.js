@@ -120,7 +120,7 @@
     var prev = global.initSeries;
     global.initSeries = function (m, n) {
       if (m && m.s === 'ASML' && (!(m.b > 0) || m.b < 900)) m.b = 1225;
-      if (m && m.s === 'SAP' && (!(m.b > 0) || m.b < 80)) m.b = 220;
+      if (m && m.s === 'SAP' && (!(m.b > 0) || m.b < 80)) m.b = 187.5;
       if (m && (m.s === 'SIE.DE' || m.s === 'SIE') && (!(m.b > 0) || m.b < 80)) m.b = 180;
       return prev.apply(this, arguments);
     };
@@ -170,7 +170,7 @@
 
   function forceSeeds() {
     var seeds = {
-      ASML: 1225, SAP: 220, 'SIE.DE': 180,
+      ASML: 1225, SAP: 187.5, 'SIE.DE': 180,
       NVDA: 140, TSLA: 250, META: 580, AAPL: 230, QQQ: 480, SPY: 560, ANT: 83,
       EURUSD: 1.08, GBPUSD: 1.27, USDJPY: 150
     };
