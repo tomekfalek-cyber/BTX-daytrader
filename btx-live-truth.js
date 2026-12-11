@@ -302,6 +302,11 @@
       (global.SYMBOLS || []).forEach(function (m) {
         var s = SPEC[m.s] || (m.s === 'SIE' ? SPEC['SIE.DE'] : null);
         if (!s) return;
+        var q = Q[m.s] || (m.s === 'SIE' ? Q['SIE.DE'] : null);
+        if (q && q.live && q.px > 0 && now() - q.at < 45 * 60 * 1000) {
+          m.b = q.px; m.ccy = s.ccy; m.mkt = s.mkt;
+          return;
+        }
         if (!m.b || !sane(m.s, m.b)) m.b = s.seed;
         m.ccy = s.ccy; m.mkt = s.mkt;
       });
