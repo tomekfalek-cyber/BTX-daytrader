@@ -9,13 +9,13 @@
   global.__BTX_ALL_QUOTES_V1__ = true;
 
   var SPEC = {
-    'NVDA':   { td: 'NVDA', exchange: 'NASDAQ', yahoo: 'NVDA',    ccy: 'USD', mkt: 'US', min: 80,   max: 250,  seed: 152,  dig: 2 },
+    'NVDA':   { td: 'NVDA', exchange: 'NASDAQ', yahoo: 'NVDA',    ccy: 'USD', mkt: 'US', min: 80,   max: 400,  seed: 152,  dig: 2 },
     'ANT':    { td: 'ANT',  exchange: 'NASDAQ', yahoo: 'ANT',     ccy: 'USD', mkt: 'US', min: 10,   max: 200,  seed: 83,   dig: 2 },
     'TSLA':   { td: 'TSLA', exchange: 'NASDAQ', yahoo: 'TSLA',    ccy: 'USD', mkt: 'US', min: 150,  max: 600,  seed: 410,  dig: 2 },
-    'META':   { td: 'META', exchange: 'NASDAQ', yahoo: 'META',    ccy: 'USD', mkt: 'US', min: 300,  max: 900,  seed: 645,  dig: 2 },
-    'AAPL':   { td: 'AAPL', exchange: 'NASDAQ', yahoo: 'AAPL',    ccy: 'USD', mkt: 'US', min: 150,  max: 450,  seed: 352,  dig: 2 },
-    'QQQ':    { td: 'QQQ',  exchange: 'NASDAQ', yahoo: 'QQQ',     ccy: 'USD', mkt: 'US', min: 300,  max: 800,  seed: 660,  dig: 2 },
-    'SPY':    { td: 'SPY',  exchange: 'NYSE',   yahoo: 'SPY',     ccy: 'USD', mkt: 'US', min: 400,  max: 900,  seed: 735,  dig: 2 },
+    'META':   { td: 'META', exchange: 'NASDAQ', yahoo: 'META',    ccy: 'USD', mkt: 'US', min: 200,  max: 900,  seed: 645,  dig: 2 },
+    'AAPL':   { td: 'AAPL', exchange: 'NASDAQ', yahoo: 'AAPL',    ccy: 'USD', mkt: 'US', min: 120,  max: 450,  seed: 230,  dig: 2 },
+    'QQQ':    { td: 'QQQ',  exchange: 'NASDAQ', yahoo: 'QQQ',     ccy: 'USD', mkt: 'US', min: 250,  max: 800,  seed: 660,  dig: 2 },
+    'SPY':    { td: 'SPY',  exchange: 'NYSE',   yahoo: 'SPY',     ccy: 'USD', mkt: 'US', min: 350,  max: 900,  seed: 735,  dig: 2 },
     'ASML':   { td: 'ASML', mic: 'XAMS',        yahoo: 'ASML.AS', ccy: 'EUR', mkt: 'EU', min: 1000, max: 2000, seed: 1215, dig: 2 },
     'SAP':    { td: 'SAP',  mic: 'XETR',        yahoo: 'SAP.DE',  ccy: 'EUR', mkt: 'EU', min: 150,  max: 280,  seed: 187.5,  dig: 2 },
     'SIE.DE': { td: 'SIE',  mic: 'XETR',        yahoo: 'SIE.DE',  ccy: 'EUR', mkt: 'EU', min: 220,  max: 320,  seed: 264,  dig: 2 },
@@ -234,6 +234,12 @@
       (global.SYMBOLS || []).forEach(function (m) {
         var s = SPEC[m.s];
         if (!s) return;
+        // Nie nadpisuj, gdy mamy świeży LIVE quote
+        var q = Q[m.s];
+        if (q && q.live && q.px > 0 && now() - q.at < 45 * 60 * 1000) {
+          m.b = q.px; m.ccy = s.ccy; m.mkt = s.mkt;
+          return;
+        }
         if (!m.b || !sane(m.s, m.b)) m.b = s.seed;
         m.ccy = s.ccy; m.mkt = s.mkt;
       });
@@ -245,7 +251,7 @@
     if (!el) {
       el = document.createElement('div');
       el.id = 'btx-all-quotes-badge';
-      el.style.cssText = 'position:fixed;bottom:10px;left:10px;z-index:9999;padding:8px 10px;border-radius:8px;font-size:10px;background:rgba(15,23,42,.95);border:1px solid rgba(148,163,184,.35);color:#e2e8f0;max-width:420px;max-height:40vh;overflow:auto;line-height:1.35';
+      el.style.cssText = 'position:fixed;top:100px;left:12px;display:none;z-index:9999;padding:8px 10px;border-radius:8px;font-size:10px;background:rgba(15,23,42,.95);border:1px solid rgba(148,163,184,.35);color:#e2e8f0;max-width:420px;max-height:40vh;overflow:auto;line-height:1.35';
       document.body.appendChild(el);
     }
     var rows = [];
