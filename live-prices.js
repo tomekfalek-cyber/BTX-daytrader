@@ -541,8 +541,10 @@
         (document.body || document.documentElement).appendChild(sLock);
       }
     } catch (e0) {}
-    setTimeout(function () { setFetch(); installGuards(); }, 3000);
-    setInterval(function () { if (wraps < 4) installGuards(); setFetch(); }, 7000);
+    setTimeout(function () { setFetch(); installGuards(); }, 800);
+    setTimeout(function () { installGuards(); }, 2500);
+    setTimeout(function () { installGuards(); }, 6000);
+    setInterval(function () { installGuards(); setFetch(); }, 5000);
     setInterval(tick, 3000);
     setInterval(renderUi, 5000);
   }
