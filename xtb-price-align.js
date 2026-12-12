@@ -213,6 +213,7 @@
   }
 
   async function refreshAll() {
+    if (global.BTX_RT && global.BTX_RT.isFresh && global.BTX_RT.isFresh(150000)) return; // BTX_RT jest autorytatywnym źródłem cen/świec
     var syms = ['ASML', 'SAP', 'SIE.DE'];
     for (var i = 0; i < syms.length; i++) {
       try { await refreshOne(syms[i]); } catch (e) {}

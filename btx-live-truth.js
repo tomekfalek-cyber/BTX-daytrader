@@ -250,6 +250,7 @@
 
   async function refreshAll() {
     if (busy || document.hidden) return;
+    if (global.BTX_RT && global.BTX_RT.isFresh && global.BTX_RT.isFresh(150000)) return; // BTX_RT jest autorytatywnym źródłem cen/świec
     if (now() - lastFull < 12000) return;
     busy = true; lastFull = now();
     try {

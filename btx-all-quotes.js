@@ -158,6 +158,7 @@
   }
 
   async function refreshAll() {
+    if (global.BTX_RT && global.BTX_RT.isFresh && global.BTX_RT.isFresh(150000)) return; // BTX_RT jest autorytatywnym źródłem cen/świec
     var order = Object.keys(SPEC).filter(function (k) { return k !== 'SIE'; });
     for (var i = 0; i < order.length; i++) {
       try { await refreshSym(order[i]); } catch (e) {}

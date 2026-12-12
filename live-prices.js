@@ -376,6 +376,7 @@
    * 2) Twelve time_series force dla braków serii / co N skanów
    */
   async function refreshAllForScan() {
+    if (global.BTX_RT && global.BTX_RT.isFresh && global.BTX_RT.isFresh(60000)) return { ok: 0, fail: 0, details: ["rt"] }; // BTX_RT jest autorytatywnym źródłem cen/świec
     var list = global.SYMBOLS || [];
     if (!list.length) return { ok: 0, fail: 0 };
     var ok = 0, fail = 0, details = [];
@@ -450,6 +451,7 @@
 
   async function tick() {
     if (busy || document.hidden) return;
+    if (global.BTX_RT && global.BTX_RT.isFresh && global.BTX_RT.isFresh(150000)) return; // BTX_RT jest autorytatywnym źródłem cen/świec
     // Background: keep rotating Twelve history; scan uses Yahoo+force
     if (!providerIsTwelve()) return;
     var m = pickNext();

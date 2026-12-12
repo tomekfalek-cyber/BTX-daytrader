@@ -108,6 +108,7 @@
   }
 
   async function fetchBars(sym) {
+    if (global.BTX_RT && global.BTX_RT.isFresh && global.BTX_RT.isFresh(150000)) return; // BTX_RT jest autorytatywnym źródłem cen/świec
     var key = getKey();
     if (!key) {
       setInfo('<span style="color:#f87171">Brak klucza Twelve — wykres DEMO (nie porównuj z XTB).</span>');

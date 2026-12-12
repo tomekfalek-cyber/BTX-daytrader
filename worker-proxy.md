@@ -19,3 +19,9 @@ wrangler secret put ALPACA_SECRET
 
 ## Dashboard
 Ustawienia → Worker URL: `https://btx-proxy.<subdomena>.workers.dev` → Test połączenia.
+
+## Notowania na żywo (worker-quotes.js) — zalecane
+`worker-quotes.js` to osobny, bezkluczowy Worker: `GET /quotes?symbols=NVDA,ASML.AS,EURUSD=X&range=1d|5d` zwraca cenę ostatniej transakcji
+i świece 5m z Yahoo (po stronie serwera, z CORS). Wdrożenie: Cloudflare → Workers → Create → wklej plik → Deploy,
+potem w aplikacji Ustawienia → Worker URL. `btx-realtime.js` użyje go jako pierwszego źródła (jedno zapytanie na wszystkie symbole);
+gdy Worker nie odpowiada, wraca do Yahoo bezpośrednio, a potem przez publiczne proxy.

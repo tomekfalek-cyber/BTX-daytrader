@@ -34,6 +34,13 @@ Wartości efektywne po starcie ustawia `btx-canon.js` (CANON: `tpR: 2`, `maxDayT
 - Testy: `npm test` (jednostkowe) oraz `npm run test:app` (smoke całej aplikacji w jsdom: czy bot handluje, sesje, brak pozycji na noc, brak błędów JS)
 - `dashboard/index.html` to tylko przekierowanie do strony głównej
 
+## Ceny i wykresy na żywo (btx-realtime.js)
+- Ładowany jako ostatni moduł. Co 8 s (z Workerem) lub 15 s (bez) pobiera RÓWNOLEGLE wszystkie symbole z Yahoo (cena ostatniej transakcji + prawdziwe świece 5m) i wpisuje je do `ST.series`; po każdym skanie przerysowuje wykres.
+- Skan nie dokleja już syntetycznych świec, gdy RT ma dane. Bez danych RT aplikacja działa jak wcześniej.
+- Plakietka u dołu po lewej: `● RT 13/13 · źródło · godzina` (najechanie myszą pokazuje wiek ceny każdego symbolu). Opcjonalnie `CFG.rtSec` (3–120 s).
+- Zalecany Worker `worker-quotes.js` (patrz `worker-proxy.md`) — bez niego przeglądarka musi trafić w Yahoo bezpośrednio albo przez publiczne proxy.
+- To notowania giełdowe z Yahoo, nie feed CFD z XTB: różnica kilku groszy/pipsów (spread, marża CFD) jest normalna.
+
 ## Bezpieczeństwo
 - Klucze w localStorage przeglądarki — nie współdziel urządzenia
 - Docelowo: Worker proxy (`worker-proxy.js`, opis w `worker-proxy.md`) dla kluczy API

@@ -61,6 +61,7 @@
 
   async function tickEu() {
     if (document.hidden) return;
+    if (global.BTX_RT && global.BTX_RT.isFresh && global.BTX_RT.isFresh(150000)) return; // BTX_RT jest autorytatywnym źródłem cen/świec
     var syms = Object.keys(EU);
     for (var i = 0; i < syms.length; i++) {
       var sym = syms[i];
