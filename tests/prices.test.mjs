@@ -86,6 +86,8 @@ function serve() {
   return new Promise(r => srv.listen(0, '127.0.0.1', () => r(srv)));
 }
 
+// warstwa wyświetlania dokleja HTML/waluty/przeliczenia (np. '150.123 JPY ≈1.00'): porównujemy samą liczbę
+const numPart = x => String(x).replace(/<[^>]+>/g, '').trim().split(/\s+/)[0];
 test('aplikacja: nazwy XTB, precyzja FX, brak syntetycznych świec na nieaktualnych prawdziwych danych, brak wejść na starej cenie', { skip, timeout: 280000 }, async () => {
   const srv = await serve(), errors = [], vc = new VirtualConsole();
   vc.on('jsdomError', e => { const m = (e.detail && e.detail.message) || e.message || ''; if (!/getContext|googleapis|canvas|dynamic import|ERR_VM|Not implemented/i.test(m)) errors.push(m); });
@@ -99,8 +101,8 @@ test('aplikacja: nazwy XTB, precyzja FX, brak syntetycznych świec na nieaktualn
     const m = s => w.SYMBOLS.find(x => x.s === s);
     assert.equal(w.xtbSym(m('QQQ')), 'QQQ.US'); assert.equal(w.xtbSym(m('SPY')), 'SPY.US');
     assert.equal(w.xtbSym(m('ASML')), 'ASML.NL'); assert.equal(w.xtbSym(m('SAP')), 'SAP.DE');
-    assert.equal(w.fpx('EURUSD', 1.084321), '1.08432'); assert.equal(w.fpx('USDJPY', 150.12349), '150.123'); assert.equal(w.fpx('NVDA', 180.126), '180.13');
-    assert.equal(w.pf(1.084321, m('EURUSD')), '1.08432');
+    assert.equal(numPart(w.fpx('EURUSD', 1.084321)), '1.08432'); assert.equal(numPart(w.fpx('USDJPY', 150.12349)), '150.123'); assert.equal(numPart(w.fpx('NVDA', 180.126)), '180.13');
+    assert.equal(numPart(w.pf(1.084321, m('EURUSD'))), '1.08432');
 
     const Real = w.Date; let T = Date.UTC(2026, 10, 30, 7, 0);
     w.Date = class extends Real { constructor(...a) { if (a.length) super(...a); else super(T); } static now() { return T; } };

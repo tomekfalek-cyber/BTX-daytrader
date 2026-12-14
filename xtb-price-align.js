@@ -253,6 +253,13 @@
       if (g && g.sym && EU_MAP[g.sym]) {
         var p = prices[g.sym];
         if (!p || !p.live || now() - p.at > 25 * 60 * 1000) {
+          // btx-realtime.js jest autorytatywnym źródłem: jeśli ma świeże notowanie, przyjmij je do własnego obiektu prices
+          var rtq = global.BTX_RT && global.BTX_RT.Q && global.BTX_RT.Q[g.sym === 'SIE' ? 'SIE.DE' : g.sym];
+          if (rtq && rtq.px > 0 && now() - rtq.at < 25 * 60 * 1000) {
+            p = prices[g.sym] = { px: rtq.px, ccy: rtq.ccy || 'EUR', src: rtq.src || 'rt', at: rtq.at, live: true };
+          }
+        }
+        if (!p || !p.live || now() - p.at > 25 * 60 * 1000) {
           if (global.log) global.log('BLOKADA ' + g.sym + ': brak świeżej ceny LIVE — nie otwieram', 'r');
           return;
         }

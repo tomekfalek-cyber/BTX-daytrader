@@ -231,9 +231,25 @@
         [sym, sym === 'SIE.DE' ? 'SIE' : null].forEach(function (k) { if (k && ST.pos && ST.pos[k]) ST.pos[k].cp = q.px; });
       } catch (e2) {}
       try { if (global.BTX_LIVE && global.BTX_LIVE.info) global.BTX_LIVE.info[sym] = { ok: true, price: q.px, barC: q.px, barT: q.ts, fetchedAt: q.at, err: '', src: q.src, ccy: q.ccy }; } catch (e3) {}
-      try { if (global.BTX_ALL_QUOTES && global.BTX_ALL_QUOTES.Q) global.BTX_ALL_QUOTES.Q[sym] = { px: q.px, live: true, at: q.at, src: q.src }; } catch (e4) {}
+      // Bramki openPos w btx-live-truth.js i btx-all-quotes.js sprawdzają WŁASNE obiekty Q ("brak świeżej LIVE — nie otwieram").
+      // Skoro RT wyłącza ich odświeżanie, musi je sam zasilać — inaczej bot nigdy nie otworzyłby pozycji.
+      var qq = { px: q.px, ccy: q.ccy, src: q.src, at: q.at, live: true, ts: q.ts, bars: bars };
+      // trzecia bramka (EU: ASML/SAP/SIE) czyta BTX_XTB_PRICE.prices w xtb-price-align.js
+      try {
+        var xp = global.BTX_XTB_PRICE && global.BTX_XTB_PRICE.prices;
+        if (xp) { var xo = { px: q.px, ccy: q.ccy, src: q.src, at: q.at, live: true }; xp[sym] = xo; if (sym === 'SIE.DE') xp.SIE = xo; }
+      } catch (e5) {}
+      [global.BTX_ALL_QUOTES, global.BTX_LIVE_TRUTH].forEach(function (mod) {
+        try {
+          if (!mod || !mod.Q) return;
+          var o = { px: qq.px, ccy: qq.ccy || (mod.SPEC && mod.SPEC[sym] && mod.SPEC[sym].ccy), src: qq.src, at: qq.at, live: true, ts: qq.ts, bars: qq.bars, mkt: mod.SPEC && mod.SPEC[sym] && mod.SPEC[sym].mkt };
+          mod.Q[sym] = o;
+          if (sym === 'SIE.DE') mod.Q.SIE = o;
+        } catch (e4) {}
+      });
     });
     ST.lastLiveTs = now();
+    okAt = now();   // dane RT właśnie zastosowane → starsze odświeżacze (guardy isFresh) mają odpuścić
   }
 
   // Przywraca prawdziwe świece (usuwa syntetyczne dokładki z cycle()/nextBar()).
