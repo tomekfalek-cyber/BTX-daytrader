@@ -11,6 +11,7 @@ import http from 'node:http';
 import { readFileSync, existsSync } from 'node:fs';
 import { extname, join, normalize } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { makeLiveFeed } from './helpers/live-feed.mjs';
 
 let JSDOM, VirtualConsole;
 try { ({ JSDOM, VirtualConsole } = await import('jsdom')); } catch { /* brak jsdom */ }
@@ -52,11 +53,13 @@ test('aplikacja: handluje, w oknach sesji, bez pozycji na noc, bez błędów JS'
   const mkt = {}; w.SYMBOLS.forEach(m => { mkt[m.s] = m.mkt; });
   const WIN = { US: [930, 1320], EU: [540, 1050], FX: [480, 1260], PL: [540, 1020] }; // minuty czasu warszawskiego
 
+  const feed = makeLiveFeed(w);               // notowania LIVE przez btx-realtime.js (jak w produkcji)
   const seen = new Set(), opens = [], overnight = [];
   for (let d = 0; d < 3; d++) {                // pon–śr 30.11–2.12.2026
     T = Date.UTC(2026, 10, 30 + d, 5, 0);
     for (let i = 0; i < 216; i++) {            // 05:00–23:00 UTC
       T += 5 * 60000;
+      feed(T);
       w.cycle();
       for (const x of w.ST.log.slice(0, 40)) {
         const k = x.t + '|' + x.m; if (seen.has(k)) continue; seen.add(k);
@@ -73,7 +76,7 @@ test('aplikacja: handluje, w oknach sesji, bez pozycji na noc, bez błędów JS'
   assert.ok(w.BTX_COST && typeof w.BTX_COST.applySlip === 'function', 'BTX_COST.applySlip niezdefiniowane');
   assert.equal(w.BTX_CANON.minStrengthOpen, 3, 'BTX_CANON nadpisany (kolizja nazwy z symbols-canon)');
   assert.ok(Array.isArray(w.BTX_SYMBOLS && w.BTX_SYMBOLS.list), 'BTX_SYMBOLS.list brak');
-  assert.ok(opens.length >= 1, `bot nie handluje: ${opens.length} wejść w 3 dni (demo bez LIVE wymaga siły ≥4)`);
+  assert.ok(opens.length >= 1, `bot nie handluje: ${opens.length} wejść w 3 dni (notowania LIVE podane przez RT)`);
   const bad = opens.filter(o => WIN[o.mkt] && (o.min < WIN[o.mkt][0] || o.min >= WIN[o.mkt][1]));
   assert.deepEqual(bad, [], 'wejścia poza oknem sesji: ' + JSON.stringify(bad.slice(0, 3)));
   assert.deepEqual(overnight.flat(), [], 'pozycje otwarte na noc: ' + JSON.stringify(overnight));

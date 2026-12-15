@@ -17,6 +17,8 @@
   inject('chart-live.js?v=truth4');
   inject('xtb-price-align.js?v=truth4');
   inject('price-guard.js?v=truth4');
+  inject('live-day-reset.js?v=truth4');            // przywrócone: commit Live Truth v4 przypadkiem je zgubił
+  inject('btx-discipline-loader.js?v=truth4');    // przywrócone: streak guard, GO/NO-GO, dziennik, pro-10, jakość egzekucji
   inject('live-eu-listing-fix.js?v=truth4');
   inject('btx-unify.js?v=truth4');
   inject('btx-live-truth.js?v=truth4');

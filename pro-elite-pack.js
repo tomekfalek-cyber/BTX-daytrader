@@ -103,6 +103,10 @@
     if (!ST || !ST.closed || !ST.closed.length) return;
     var last = ST.closed[0];
     if (!last) return;
+    // Idempotentnie: wrapper closePos woła to po KAŻDYM wywołaniu (także gdy nic się nie zamknęło albo opakowanie jest nałożone
+    // kilka razy) — bez tego ta sama transakcja trafiała do statystyk wielokrotnie i fałszywie uruchamiała kill-switch setupu.
+    if (last.__eliteRec) return;
+    try { Object.defineProperty(last, '__eliteRec', { value: true, enumerable: false, configurable: true }); } catch (eDef) { last.__eliteRec = true; }
     var key = last.setupKey || 'CORE';
     var now = Date.now();
     var stats = loadJSON(LS_KEY, {});

@@ -7,6 +7,7 @@ import vm from 'node:vm';
 import { readFileSync, existsSync } from 'node:fs';
 import { extname, join, normalize } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { makeLiveFeed } from './helpers/live-feed.mjs';
 
 let JSDOM, VirtualConsole;
 try { ({ JSDOM, VirtualConsole } = await import('jsdom')); } catch { /* brak jsdom */ }
@@ -60,12 +61,18 @@ async function boot(seed = {}) {
   const Real = w.Date; let T = 0;
   w.Date = class extends Real { constructor(...a) { if (a.length) super(...a); else super(T); } static now() { return T; } };
   const sets = t => { T = t; };
+  const feed = makeLiveFeed(w);               // notowania LIVE przez btx-realtime.js (jak w produkcji)
   const seen = new Set(), logs = [];
+  // Przechwytujemy KAŻDE wywołanie log(): w jednym skanie bywa >40 wpisów (lawina "SKIP"), więc odczyt 40 najnowszych z ST.log
+  // gubił np. komunikat o uruchomieniu kill-switcha.
+  const cap = []; const origLog = w.log;
+  w.log = function (m) { cap.push(String(m)); return origLog.apply(this, arguments); };
   const run = (startUtc, cycles) => {
     const out = []; T = startUtc;
     for (let i = 0; i < cycles; i++) {
-      T += 300000; w.cycle();
-      for (const x of w.ST.log.slice(0, 40)) { const k = x.t + '|' + x.m; if (!seen.has(k)) { seen.add(k); logs.push(x.m); out.push(x.m); } }
+      const c0 = cap.length;
+      T += 300000; feed(T); w.cycle();
+      for (let j = c0; j < cap.length; j++) { logs.push(cap[j]); out.push(cap[j]); }
     }
     return out;
   };
@@ -82,7 +89,7 @@ test('wygasły kill-switch setupu, filtr OOS z innego silnika i streak guard nie
     const l1 = app.run(Date.UTC(2026, 10, 30, 5, 0), 216), l2 = app.run(Date.UTC(2026, 11, 1, 5, 0), 216);
     const all = [...l1, ...l2];
     const opens = all.filter(m => /^OTWARCIE/.test(m)).length;
-    assert.ok(opens >= 1, `bot nie handluje: ${opens} wejść w 2 dni (dane demo bez LIVE: wymagana siła ≥4)`);
+    assert.ok(opens >= 1, `bot nie handluje: ${opens} wejść w 2 dni (notowania LIVE podane przez RT)`);
     // Na losowych danych demo kill-switch może uruchomić się zasłużenie (≥8 transakcji, WR<35%, suma<0) — to zamierzone.
     // Wygasły wpis z seeda nie może jednak blokować NICZEGO przed pierwszym takim uruchomieniem.
     const firstTrigger = all.findIndex(m => /^KILL-SWITCH setup/.test(m));
@@ -99,9 +106,9 @@ test('wygasły kill-switch setupu, filtr OOS z innego silnika i streak guard nie
 
     // --- kill-switch: okno kroczące i automatyczny powrót ---
     w.localStorage.removeItem('BTX_SETUP_STATS_V1'); w.localStorage.removeItem('BTX_SETUP_KILLED_V1');
-    for (let i = 0; i < 8; i++) { w.ST.closed.unshift({ sym: 'EURUSD', pnl: -10, setupKey: 'CORE', t: Date.now() }); w.BTX_ELITE.recordTradeClose('EURUSD', -10); }
+    for (let i = 0; i < 8; i++) { w.ST.closed.unshift({ sym: 'EURUSD', pnl: -10, setupKey: 'CORE', t: w.Date.now() }); w.BTX_ELITE.recordTradeClose('EURUSD', -10); }
     assert.ok(w.BTX_ELITE.isKilled({ why: '' }), '8 strat w oknie powinno uruchomić kill-switch setupu');
-    const k = JSON.parse(w.localStorage.getItem('BTX_SETUP_KILLED_V1')); k.CORE.since = Date.now() - 8 * 864e5;
+    const k = JSON.parse(w.localStorage.getItem('BTX_SETUP_KILLED_V1')); k.CORE.since = w.Date.now() - 8 * 864e5;
     w.localStorage.setItem('BTX_SETUP_KILLED_V1', JSON.stringify(k));
     assert.equal(w.BTX_ELITE.isKilled({ why: '' }), false, 'kill-switch powinien wygasnąć po 7 dniach');
 
@@ -117,7 +124,7 @@ test('wygasły kill-switch setupu, filtr OOS z innego silnika i streak guard nie
     assert.equal(w.BTX_STREAK.isPaused(), false, 'BE (~0R) nie powinno liczyć się jako strata');
     clear(); w.BTX_STREAK.check([mk(-1, 5), mk(-1, 4), mk(-1, 3)]);
     assert.equal(w.BTX_STREAK.isPaused(), true);
-    w.localStorage.setItem('BTX_STREAK_PAUSE_UNTIL', String(Date.now() - 1000));            // pauza minęła
+    w.localStorage.setItem('BTX_STREAK_PAUSE_UNTIL', String(w.Date.now() - 1000));            // pauza minęła
     w.BTX_STREAK.check([mk(-1, 5), mk(-1, 4), mk(-1, 3)]);
     assert.equal(w.BTX_STREAK.isPaused(), false, 'pauza nie może się odnawiać na tych samych transakcjach');
 

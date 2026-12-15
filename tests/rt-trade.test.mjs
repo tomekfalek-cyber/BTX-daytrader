@@ -92,7 +92,7 @@ test('RT + handel: bramki LIVE nie blokują otwierania pozycji, gdy notowania po
     };
     const all = [];
     for (const day of [Date.UTC(2026, 10, 30, 13, 0), Date.UTC(2026, 11, 1, 13, 0)]) {
-      for (let i = 0; i < 96; i++) { const t0 = day + i * BAR; feed(t0 + BAR); all.push(...app.run(t0, 1)); }
+      for (let i = 0; i < 96; i++) { const t0 = day + i * BAR; app.sets(t0 + BAR); feed(t0 + BAR); all.push(...app.run(t0, 1)); /* zegar strony ustawiony PRZED podaniem notowań */ }
     }
     const blok = all.filter(m => /^BLOKADA .*LIVE/.test(m));
     const opens = all.filter(m => /^OTWARCIE/.test(m));
