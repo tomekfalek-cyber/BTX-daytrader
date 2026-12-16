@@ -1,16 +1,16 @@
 /**
  * XTB price align v2 — ceny EU = listing Xetra/Amsterdam (~XTB CFD).
- * Siemens ~258 EUR (NIE 180 seed). SAP ~188. ASML ~1215.
+ * Seed tylko awaryjnie. LIVE ma pierwszeństwo (RT / Yahoo / Twelve).
  */
 (function (global) {
   'use strict';
   global.__BTX_XTB_PRICE__ = true;
 
   var EU_MAP = {
-    'ASML':  { td: 'ASML', mic: 'XAMS', yahoo: 'ASML.AS', stooq: 'asml.as', ccy: 'EUR', min: 1000, max: 2000, seed: 1215 },
-    'SAP':   { td: 'SAP',  mic: 'XETR', yahoo: 'SAP.DE',  stooq: 'sap.de',  ccy: 'EUR', min: 150,  max: 280,  seed: 188 },
-    'SIE.DE':{ td: 'SIE',  mic: 'XETR', yahoo: 'SIE.DE',  stooq: 'sie.de',  ccy: 'EUR', min: 220,  max: 320,  seed: 258 },
-    'SIE':   { td: 'SIE',  mic: 'XETR', yahoo: 'SIE.DE',  stooq: 'sie.de',  ccy: 'EUR', min: 220,  max: 320,  seed: 258 }
+    'ASML':  { td: 'ASML', mic: 'XAMS', yahoo: 'ASML.AS', stooq: 'asml.as', ccy: 'EUR', min: 1000, max: 2000, seed: 1237 },
+    'SAP':   { td: 'SAP',  mic: 'XETR', yahoo: 'SAP.DE',  stooq: 'sap.de',  ccy: 'EUR', min: 150,  max: 280,  seed: 180 },
+    'SIE.DE':{ td: 'SIE',  mic: 'XETR', yahoo: 'SIE.DE',  stooq: 'sie.de',  ccy: 'EUR', min: 220,  max: 320,  seed: 248 },
+    'SIE':   { td: 'SIE',  mic: 'XETR', yahoo: 'SIE.DE',  stooq: 'sie.de',  ccy: 'EUR', min: 220,  max: 320,  seed: 248 }
   };
 
   var prices = {};
@@ -46,10 +46,21 @@
     var prevAt = global.sessionOpenAt;
     global.sessionOpenAt = function (mkt, ts) {
       if (mkt === 'EU') {
-        var d = ts ? new Date(ts) : new Date();
-        if (d.getDay() === 0 || d.getDay() === 6) return false;
-        var mi = d.getHours() * 60 + d.getMinutes();
-        return mi >= 9 * 60 && mi < 17 * 60 + 40;
+        // Zawsze Europe/Warsaw — nie strefa przeglądarki
+        try {
+          var d0 = ts ? new Date(ts) : new Date();
+          var fmt = new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/Warsaw', hour: '2-digit', minute: '2-digit', hour12: false, weekday: 'short' });
+          var map = {};
+          fmt.formatToParts(d0).forEach(function (p) { map[p.type] = p.value; });
+          if (['Mon','Tue','Wed','Thu','Fri'].indexOf(map.weekday) < 0) return false;
+          var mi = parseInt(map.hour, 10) * 60 + parseInt(map.minute, 10);
+          return mi >= 9 * 60 && mi < 17 * 60 + 40;
+        } catch (eW) {
+          var d = ts ? new Date(ts) : new Date();
+          if (d.getDay() === 0 || d.getDay() === 6) return false;
+          var mi2 = d.getHours() * 60 + d.getMinutes();
+          return mi2 >= 9 * 60 && mi2 < 17 * 60 + 40;
+        }
       }
       if (typeof prevAt === 'function') return prevAt(mkt, ts);
       return mkt === 'FX' ? true : usSessionOpen();
@@ -289,14 +300,32 @@
     });
     el.innerHTML = '<b>Ceny jak XTB (EU)</b> · ' + (euSessionOpen() ? 'sesja EU open' : 'sesja EU closed') +
       '<br>' + lines.join('<br>') +
-      '<br><span style="color:#94a3b8;font-size:10px">Siemens Xetra ~258€ · SAP ~188€ · ASML ~1215€</span>';
+      '<br><span style="color:#94a3b8;font-size:10px">LIVE z RT/Yahoo; seed tylko gdy brak danych</span>';
   }
 
   function forceSeeds() {
+    /* NIE nadpisuj LIVE seedem. Seed tylko gdy brak świeżej ceny (RT lub prices). */
     try {
       (global.SYMBOLS || []).forEach(function (m) {
-        var cfg = EU_MAP[m.s];
-        if (cfg) { m.b = cfg.seed; m.ccy = 'EUR'; m.mkt = 'EU'; }
+        var cfg = EU_MAP[m.s] || (m.s === 'SIE' ? EU_MAP['SIE.DE'] : null);
+        if (!cfg) return;
+        m.ccy = 'EUR'; m.mkt = 'EU';
+        var sk = m.s === 'SIE' ? 'SIE.DE' : m.s;
+        var live = null;
+        try {
+          var rtq = global.BTX_RT && global.BTX_RT.Q && (global.BTX_RT.Q[sk] || global.BTX_RT.Q[m.s]);
+          if (rtq && rtq.px > 0 && now() - (rtq.at || 0) < 45 * 60 * 1000) live = rtq.px;
+        } catch (e0) {}
+        if (!live) {
+          var p = prices[sk] || prices[m.s];
+          if (p && p.live && p.px > 0 && now() - (p.at || 0) < 45 * 60 * 1000) live = p.px;
+        }
+        if (live && sane(sk, live)) {
+          m.b = live;
+          return;
+        }
+        // brak LIVE — zostaw sensowną bazę (seed) tylko gdy m.b puste/niesensowne
+        if (!m.b || !sane(sk, m.b)) m.b = cfg.seed;
       });
     } catch (e) {}
   }
@@ -305,15 +334,17 @@
     patchSession();
     patchLast();
     patchOpenPos();
-    forceSeeds();
     badge();
   }
 
   function boot() {
+    forceSeeds(); // raz na start (respektuje LIVE)
     install();
     setTimeout(refreshAll, 1500);
     setInterval(function () { if (!document.hidden) refreshAll(); }, 90 * 1000);
     setInterval(install, 4000);
+    // delikatna synchronizacja m.b z LIVE — bez nadpisywania seedem
+    setInterval(function () { try { forceSeeds(); } catch (e) {} }, 15000);
   }
 
   global.BTX_XTB_PRICE = {
