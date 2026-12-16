@@ -66,6 +66,7 @@ jobs:
             cp -f "$f" _site/
           done
           if [ -f DEPLOY_STAMP.txt ]; then cp DEPLOY_STAMP.txt _site/; fi
+          if [ -d data ]; then mkdir -p _site/data && cp -f data/*.json _site/data/ 2>/dev/null || true; fi
           echo "files:" $(ls _site | wc -l)
           du -sh _site
       - uses: actions/configure-pages@v5
