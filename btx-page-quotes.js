@@ -1,134 +1,363 @@
 /**
- * BTX Page Quotes — ceny z data/live-quotes.json (ten sam origin, BEZ CORS).
- * Aktualizowane przez GitHub Action co ~10 min (scripts/fetch-live-quotes.mjs).
- * To jest niezawodny fallback, gdy Yahoo w przeglądarce nie działa.
+ * BTX Page Quotes + Scan Prices — OBOWIĄZKOWE świeże ceny przy każdym skanie.
+ *
+ * Źródła (kolejno, bez CORS-pułapki Yahoo w przeglądarce):
+ *  1) data/live-quotes.json (ten sam origin — GitHub Action / serwer)
+ *  2) Twelve Data /quote (jeśli jest klucz w Ustawieniach)
+ *  3) CFG.workerUrl + /quotes (jeśli Worker)
+ *
+ * Opakowuje cycle(): PRZED skanem ładuje ceny → skan → PO skanie znowu wbija ceny
+ * w ST.series (usuwa efekt syntetycznego nextBar), potem render().
  */
 (function (global) {
   'use strict';
-  if (global.__BTX_PAGE_QUOTES__) return;
+  if (global.__BTX_PAGE_QUOTES_V2__) return;
+  global.__BTX_PAGE_QUOTES_V2__ = true;
   global.__BTX_PAGE_QUOTES__ = true;
 
-  var URLS = [
+  var JSON_URLS = [
     'data/live-quotes.json',
     './data/live-quotes.json',
-    'https://tomekfalek-cyber.github.io/BTX-daytrader/data/live-quotes.json'
+    'https://tomekfalek-cyber.github.io/BTX-daytrader/data/live-quotes.json',
+    'https://raw.githubusercontent.com/tomekfalek-cyber/BTX-daytrader/main/data/live-quotes.json'
   ];
-  var last = null;
-  var lastAt = 0;
+
+  var YMAP = {
+    NVDA: 'NVDA', ANT: 'ANT', TSLA: 'TSLA', META: 'META', AAPL: 'AAPL', QQQ: 'QQQ', SPY: 'SPY',
+    ASML: 'ASML.AS', SAP: 'SAP.DE', 'SIE.DE': 'SIE.DE', SIE: 'SIE.DE',
+    EURUSD: 'EURUSD=X', GBPUSD: 'GBPUSD=X', USDJPY: 'USDJPY=X'
+  };
+  var TD_MAP = {
+    NVDA: { s: 'NVDA', ex: 'NASDAQ' }, TSLA: { s: 'TSLA', ex: 'NASDAQ' }, META: { s: 'META', ex: 'NASDAQ' },
+    AAPL: { s: 'AAPL', ex: 'NASDAQ' }, QQQ: { s: 'QQQ', ex: 'NASDAQ' }, SPY: { s: 'SPY', ex: 'NYSE' },
+    ASML: { s: 'ASML', mic: 'XAMS' }, SAP: { s: 'SAP', mic: 'XETR' }, 'SIE.DE': { s: 'SIE', mic: 'XETR' },
+    EURUSD: { s: 'EUR/USD' }, GBPUSD: { s: 'GBP/USD' }, USDJPY: { s: 'USD/JPY' }
+  };
+
+  var PX = {}; // sym -> { px, ccy, src, at, ts }
+  var busy = false;
+  var lastPackAt = 0;
+  var wraps = 0;
 
   function now() { return Date.now(); }
+  function key(s) { return s === 'SIE' ? 'SIE.DE' : s; }
 
-  function apply(pack) {
-    if (!pack || !pack.quotes) return 0;
+  function getTdKey() {
+    try {
+      if (global.BTX_LIVE && typeof global.BTX_LIVE.getKey === 'function') {
+        var k = global.BTX_LIVE.getKey();
+        if (k) return String(k).trim();
+      }
+    } catch (e0) {}
+    var ids = ['set-tdkey', 'btx-tdkey-main', 'td-key', 'twelve-key'];
+    for (var i = 0; i < ids.length; i++) {
+      var el = document.getElementById(ids[i]);
+      if (el && el.value && el.value.trim()) return el.value.trim();
+    }
+    try {
+      return (localStorage.getItem('btx_twelve_key') || localStorage.getItem('BTX_TWELVE_KEY') || '').trim();
+    } catch (e1) { return ''; }
+  }
+
+  function workerBase() {
+    try {
+      var u = String((global.CFG && global.CFG.workerUrl) || '').trim().replace(/\/+$/, '');
+      return /^https?:\/\//i.test(u) ? u : '';
+    } catch (e) { return ''; }
+  }
+
+  function commitSym(sym, px, ccy, src, ts) {
+    if (!(px > 0)) return;
+    sym = key(sym);
+    var t = ts || now();
+    PX[sym] = { px: px, ccy: ccy || '', src: src || 'live', at: now(), ts: t };
+    if (sym === 'SIE.DE') PX.SIE = PX[sym];
+
     var ST = global.ST;
-    var n = 0;
-    Object.keys(pack.quotes).forEach(function (sym) {
-      var q = pack.quotes[sym];
-      if (!q || !(q.px > 0)) return;
-      var px = +q.px, ccy = q.ccy || '', ts = q.ts || pack.at || now();
-      n++;
+    if (ST) {
+      ST.series = ST.series || {};
+      ST.liveSource = ST.liveSource || {};
+      var a = ST.series[sym];
+      if (!a || !a.length) {
+        var bars = [];
+        for (var i = 0; i < 40; i++) {
+          bars.push({ t: t - (40 - i) * 300000, o: px, h: px, l: px, c: px, v: 0, live: true, src: src });
+        }
+        ST.series[sym] = bars;
+      } else {
+        var last = a[a.length - 1];
+        last.c = px;
+        last.h = Math.max(+last.h || px, px);
+        last.l = Math.min(+last.l || px, px);
+        last.live = true;
+        last.src = src;
+        // jeśli cycle() dokleił syntetyczną świecę — popraw też poprzednią
+        if (a.length >= 2 && a[a.length - 2] && a[a.length - 2].syn) {
+          a[a.length - 2].c = px;
+        }
+      }
+      if (sym === 'SIE.DE') ST.series.SIE = ST.series[sym];
+      ST.liveSource[sym] = now();
+      if (sym === 'SIE.DE') ST.liveSource.SIE = now();
+      try { if (ST.pos && ST.pos[sym]) ST.pos[sym].cp = px; } catch (eP) {}
+      try { if (sym === 'SIE.DE' && ST.pos && ST.pos.SIE) ST.pos.SIE.cp = px; } catch (eP2) {}
+    }
+
+    try {
+      (global.SYMBOLS || []).forEach(function (m) {
+        if (key(m.s) === sym) {
+          m.b = px;
+          if (ccy === 'EUR') { m.ccy = 'EUR'; m.mkt = 'EU'; }
+        }
+      });
+    } catch (eS) {}
+
+    try {
+      if (global.BTX_RT && global.BTX_RT.Q) {
+        global.BTX_RT.Q[sym] = { px: px, ts: t, at: now(), src: src, ccy: ccy || '' };
+        if (sym === 'SIE.DE') global.BTX_RT.Q.SIE = global.BTX_RT.Q[sym];
+      }
+    } catch (eR) {}
+
+    [global.BTX_ALL_QUOTES, global.BTX_LIVE_TRUTH].forEach(function (mod) {
       try {
-        if (ST) {
-          ST.series = ST.series || {};
-          ST.liveSource = ST.liveSource || {};
-          var a = ST.series[sym];
-          if (!a || !a.length) {
-            ST.series[sym] = [{ t: ts, o: px, h: px, l: px, c: px, v: 0, live: true, src: 'page-json' }];
-          } else {
-            var lastB = a[a.length - 1];
-            lastB.c = px;
-            lastB.h = Math.max(lastB.h || px, px);
-            lastB.l = Math.min(lastB.l || px, px);
-            lastB.live = true;
-            lastB.src = 'page-json';
-          }
-          ST.liveSource[sym] = now();
-          if (ST.pos && ST.pos[sym]) ST.pos[sym].cp = px;
-        }
-        (global.SYMBOLS || []).forEach(function (m) {
-          if (m.s === sym || (sym === 'SIE.DE' && m.s === 'SIE')) {
-            m.b = px;
-            if (ccy === 'EUR') { m.ccy = 'EUR'; m.mkt = 'EU'; }
-          }
-        });
-        // RT Q
-        if (global.BTX_RT && global.BTX_RT.Q) {
-          global.BTX_RT.Q[sym] = { px: px, ts: ts, at: now(), src: 'page-json', ccy: ccy };
-          if (sym === 'SIE.DE') global.BTX_RT.Q.SIE = global.BTX_RT.Q[sym];
-        }
-        // all-quotes / live-truth
-        [global.BTX_ALL_QUOTES, global.BTX_LIVE_TRUTH].forEach(function (mod) {
-          try {
-            if (!mod || !mod.Q) return;
-            mod.Q[sym] = { px: px, ccy: ccy, src: 'page-json', at: now(), live: true, ts: ts };
-            if (sym === 'SIE.DE') mod.Q.SIE = mod.Q[sym];
-          } catch (e0) {}
-        });
-        // xtb align prices
-        try {
-          if (global.BTX_XTB_PRICE && global.BTX_XTB_PRICE.prices) {
-            global.BTX_XTB_PRICE.prices[sym] = { px: px, ccy: ccy || 'EUR', src: 'page-json', at: now(), live: true };
-            if (sym === 'SIE.DE') global.BTX_XTB_PRICE.prices.SIE = global.BTX_XTB_PRICE.prices[sym];
-          }
-        } catch (e1) {}
-        // BTX_LIVE.info
-        try {
-          if (global.BTX_LIVE && global.BTX_LIVE.info) {
-            global.BTX_LIVE.info[sym] = { ok: true, price: px, barC: px, barT: ts, fetchedAt: now(), err: '', src: 'page-json', ccy: ccy };
-          }
-        } catch (e2) {}
-      } catch (e) {}
+        if (!mod || !mod.Q) return;
+        mod.Q[sym] = { px: px, ccy: ccy, src: src, at: now(), live: true, ts: t };
+        if (sym === 'SIE.DE') mod.Q.SIE = mod.Q[sym];
+      } catch (eM) {}
     });
-    last = pack;
-    lastAt = now();
-    try { if (typeof global.render === 'function') global.render(); } catch (e3) {}
-    badge(n, pack);
+
+    try {
+      if (global.BTX_XTB_PRICE && global.BTX_XTB_PRICE.prices) {
+        global.BTX_XTB_PRICE.prices[sym] = { px: px, ccy: ccy || 'EUR', src: src, at: now(), live: true };
+        if (sym === 'SIE.DE') global.BTX_XTB_PRICE.prices.SIE = global.BTX_XTB_PRICE.prices[sym];
+      }
+    } catch (eX) {}
+
+    try {
+      if (global.BTX_LIVE && global.BTX_LIVE.info) {
+        global.BTX_LIVE.info[sym] = {
+          ok: true, price: px, barC: px, barT: t, fetchedAt: now(), err: '', src: src, ccy: ccy || ''
+        };
+      }
+    } catch (eL) {}
+  }
+
+  async function loadJsonFile() {
+    for (var i = 0; i < JSON_URLS.length; i++) {
+      try {
+        var u = JSON_URLS[i] + (JSON_URLS[i].indexOf('?') >= 0 ? '&' : '?') + 't=' + now();
+        var r = await fetch(u, { cache: 'no-store', mode: 'cors' });
+        if (!r.ok) continue;
+        var j = await r.json();
+        if (!j || !j.quotes) continue;
+        var n = 0;
+        Object.keys(j.quotes).forEach(function (sym) {
+          var q = j.quotes[sym];
+          if (q && q.px > 0) {
+            commitSym(sym, +q.px, q.ccy || '', 'page-json', q.ts || j.at);
+            n++;
+          }
+        });
+        if (n > 0) {
+          lastPackAt = j.at || now();
+          return n;
+        }
+      } catch (e) {}
+    }
+    return 0;
+  }
+
+  async function loadWorker() {
+    var base = workerBase();
+    if (!base) return 0;
+    var syms = Object.keys(YMAP).filter(function (s) { return s !== 'SIE' && s !== 'ANT'; });
+    var ysyms = syms.map(function (s) { return YMAP[s]; });
+    try {
+      var r = await fetch(base + '/quotes?symbols=' + encodeURIComponent(ysyms.join(',')) + '&range=1d', {
+        cache: 'no-store', mode: 'cors'
+      });
+      if (!r.ok) return 0;
+      var j = await r.json();
+      if (!j || !j.quotes) return 0;
+      var n = 0;
+      syms.forEach(function (sym) {
+        var y = YMAP[sym];
+        var q = j.quotes[y];
+        if (q && q.px > 0) {
+          commitSym(sym, +q.px, q.ccy || '', 'worker', q.ts);
+          n++;
+        }
+      });
+      return n;
+    } catch (e) { return 0; }
+  }
+
+  async function loadTwelve() {
+    var key = getTdKey();
+    if (!key) return 0;
+    var list = (global.SYMBOLS || []).map(function (m) { return key(m.s); });
+    var seen = {}, n = 0;
+    for (var i = 0; i < list.length; i++) {
+      var sym = list[i];
+      if (seen[sym]) continue;
+      seen[sym] = 1;
+      var td = TD_MAP[sym];
+      if (!td) continue;
+      try {
+        var url = 'https://api.twelvedata.com/quote?symbol=' + encodeURIComponent(td.s) +
+          '&apikey=' + encodeURIComponent(key);
+        if (td.mic) url += '&mic_code=' + encodeURIComponent(td.mic);
+        else if (td.ex) url += '&exchange=' + encodeURIComponent(td.ex);
+        var r = await fetch(url);
+        var j = await r.json();
+        if (j && j.status !== 'error') {
+          var px = +(j.close || j.price || j.last || 0);
+          if (!(px > 0) && j.bid && j.ask) px = (+j.bid + +j.ask) / 2;
+          var ccy = String(j.currency || '').toUpperCase();
+          if (px > 0) {
+            commitSym(sym, px, ccy, 'twelve', now());
+            n++;
+          }
+        }
+      } catch (e) {}
+      await new Promise(function (res) { setTimeout(res, 350); });
+    }
     return n;
   }
 
-  function badge(n, pack) {
+  /** Pełne odświeżenie przed/po skanie */
+  async function refreshForScan() {
+    if (busy) return Object.keys(PX).length;
+    busy = true;
+    var total = 0;
+    try {
+      total += await loadJsonFile();
+      var w = await loadWorker();
+      total += w;
+      // Twelve tylko gdy brakuje symboli albo chcemy świeższe niż plik
+      var needTd = false;
+      (global.SYMBOLS || []).forEach(function (m) {
+        var q = PX[key(m.s)];
+        if (!q || now() - q.at > 3 * 60 * 1000) needTd = true;
+      });
+      if (needTd && getTdKey()) total += await loadTwelve();
+    } finally {
+      busy = false;
+    }
+    badge();
+    return total;
+  }
+
+  function reapplyAll() {
+    Object.keys(PX).forEach(function (sym) {
+      if (sym === 'SIE') return;
+      var q = PX[sym];
+      if (q && q.px > 0) commitSym(sym, q.px, q.ccy, q.src, q.ts);
+    });
+  }
+
+  function badge() {
     try {
       var el = document.getElementById('btx-page-quotes-badge');
       if (!el) {
         el = document.createElement('div');
         el.id = 'btx-page-quotes-badge';
-        el.style.cssText = 'position:fixed;bottom:10px;right:10px;z-index:9997;padding:6px 10px;border-radius:8px;font:11px/1.35 Inter,system-ui,sans-serif;background:rgba(15,23,42,.94);border:1px solid rgba(52,211,153,.4);color:#a7f3d0;max-width:280px';
+        el.style.cssText = 'position:fixed;bottom:10px;right:10px;z-index:10001;padding:8px 10px;border-radius:8px;font:11px/1.35 Inter,system-ui,sans-serif;background:rgba(7,16,28,.96);border:1px solid rgba(52,211,153,.5);color:#a7f3d0;max-width:300px';
         document.body.appendChild(el);
       }
       var eu = ['ASML', 'SAP', 'SIE.DE'].map(function (s) {
-        var q = pack.quotes[s];
-        return q ? (s + ' ' + Number(q.px).toFixed(2) + '€') : (s + ' —');
+        var q = PX[s];
+        return q ? (s.replace('.DE', '') + ' ' + Number(q.px).toFixed(2) + '€') : s + ' —';
       }).join(' · ');
-      var age = Math.round((now() - (pack.at || now())) / 60000);
-      el.innerHTML = '<b style="color:#6ee7b7">PAGE QUOTES</b> · ' + n + ' symboli · plik ' + age + ' min<br><span style="color:#e2e8f0">' + eu + '</span>';
+      var n = Object.keys(PX).filter(function (k) { return k !== 'SIE'; }).length;
+      var age = lastPackAt ? Math.round((now() - lastPackAt) / 60000) : '—';
+      el.innerHTML = '<b style="color:#6ee7b7">SCAN PRICES</b> · ' + n + ' symb · json~' + age + 'm<br><span style="color:#f8fafc">' + eu + '</span>';
     } catch (e) {}
   }
 
-  async function pull() {
-    var err = '';
-    for (var i = 0; i < URLS.length; i++) {
-      try {
-        var r = await fetch(URLS[i] + (URLS[i].indexOf('?') >= 0 ? '&' : '?') + 't=' + now(), { cache: 'no-store' });
-        if (!r.ok) { err = 'HTTP ' + r.status; continue; }
-        var j = await r.json();
-        if (j && j.quotes && apply(j) > 0) return true;
-        err = 'puste quotes';
-      } catch (e) { err = (e && e.message) || String(e); }
-    }
-    try { if (global.log) global.log('PAGE-QUOTES: ' + err, 'r'); } catch (e2) {}
-    return false;
+  function installCycle() {
+    if (typeof global.cycle !== 'function') return;
+    if (global.cycle.__pageQuotesV2) return;
+    var prev = global.cycle;
+    global.cycle = function () {
+      var ctx = this, args = arguments;
+      var run = function () {
+        var r;
+        try { r = prev.apply(ctx, args); } catch (e) { throw e; }
+        // PO skanie: syntetyczne świece nie mogą zostać w tabeli
+        reapplyAll();
+        try { if (typeof global.render === 'function') global.render(); } catch (e2) {}
+        badge();
+        return r;
+      };
+      // PRZED skanem — świeże ceny
+      return Promise.resolve(refreshForScan()).then(function () {
+        var r = run();
+        // dodatkowe dociągnięcie w tle (nie blokuje)
+        setTimeout(function () {
+          refreshForScan().then(function () {
+            reapplyAll();
+            try { if (typeof global.render === 'function') global.render(); } catch (e3) {}
+          });
+        }, 500);
+        return r;
+      }).catch(function () {
+        return run();
+      });
+    };
+    global.cycle.__pageQuotesV2 = true;
+    wraps++;
+    try { if (global.log) global.log('SCAN PRICES: ceny obowiązkowe przed/po każdym skanie', 'g'); } catch (e) {}
+  }
+
+  // last() — zawsze preferuj nasze PX
+  function installLast() {
+    if (typeof global.last !== 'function') return;
+    if (global.last.__pageQuotesV2) return;
+    var prev = global.last;
+    global.last = function (s) {
+      var k = key(s);
+      var q = PX[k];
+      if (q && q.px > 0 && now() - q.at < 15 * 60 * 1000) {
+        return { t: q.ts || q.at, o: q.px, h: q.px, l: q.px, c: q.px, v: 0, live: true, src: q.src };
+      }
+      return prev.apply(this, arguments);
+    };
+    global.last.__pageQuotesV2 = true;
   }
 
   function boot() {
-    pull();
-    setInterval(pull, 60 * 1000);
-    // po starcie RT / innych warstw — jeszcze raz wbij w series
-    setTimeout(pull, 4000);
-    setTimeout(pull, 12000);
+    installLast();
+    installCycle();
+    refreshForScan().then(function () {
+      reapplyAll();
+      try { if (typeof global.render === 'function') global.render(); } catch (e) {}
+    });
+    setInterval(function () {
+      installLast();
+      installCycle();
+    }, 3000);
+    setInterval(function () {
+      if (!document.hidden) {
+        refreshForScan().then(function () {
+          reapplyAll();
+          try { if (typeof global.render === 'function') global.render(); } catch (e) {}
+        });
+      }
+    }, 60 * 1000);
   }
 
-  global.BTX_PAGE_QUOTES = { pull: pull, last: function () { return last; }, lastAt: function () { return lastAt; } };
+  global.BTX_PAGE_QUOTES = {
+    refreshForScan: refreshForScan,
+    reapply: reapplyAll,
+    PX: PX,
+    pull: refreshForScan
+  };
 
-  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', function () { setTimeout(boot, 1500); });
-  else setTimeout(boot, 1500);
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', function () { setTimeout(boot, 800); });
+  } else {
+    setTimeout(boot, 800);
+  }
 })(typeof window !== 'undefined' ? window : globalThis);
