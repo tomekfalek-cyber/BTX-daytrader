@@ -294,6 +294,32 @@
     } catch (e) {}
   }
 
+
+  function installNextBar() {
+    if (typeof global.nextBar !== 'function' || global.nextBar.__pageQuotesV2) return;
+    var prev = global.nextBar;
+    global.nextBar = function (m, prevBar) {
+      var k = m && key(m.s);
+      var q = k && PX[k];
+      if (q && q.px > 0) {
+        var px = q.px;
+        return { t: (prevBar && prevBar.t ? prevBar.t : now()) + 300000, o: px, h: px, l: px, c: px, v: 0, live: true, src: q.src, syn: false };
+      }
+      return prev.apply(this, arguments);
+    };
+    global.nextBar.__pageQuotesV2 = true;
+  }
+
+  function installRender() {
+    if (typeof global.render !== 'function' || global.render.__pageQuotesV2) return;
+    var prev = global.render;
+    global.render = function () {
+      reapplyAll();
+      return prev.apply(this, arguments);
+    };
+    global.render.__pageQuotesV2 = true;
+  }
+
   function installCycle() {
     if (typeof global.cycle !== 'function') return;
     if (global.cycle.__pageQuotesV2) return;
@@ -347,6 +373,8 @@
 
   function boot() {
     installLast();
+    installNextBar();
+    installRender();
     installCycle();
     loadEmbed();
     reapplyAll();
@@ -357,6 +385,8 @@
     });
     setInterval(function () {
       installLast();
+      installNextBar();
+      installRender();
       installCycle();
     }, 3000);
     setInterval(function () {
