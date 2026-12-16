@@ -62,6 +62,11 @@
       if (!YMAP[s] || seen[s]) continue;
       seen[s] = 1; out.push(s);
     }
+    // EU najpierw — szybciej świeże ASML/SAP/SIE (wcześniej ginęły za US)
+    out.sort(function (a, b) {
+      var eu = { ASML: 1, SAP: 1, 'SIE.DE': 1, SIE: 1 };
+      return (eu[b] ? 1 : 0) - (eu[a] ? 1 : 0);
+    });
     return out;
   }
 
@@ -419,6 +424,10 @@
     Q: Q, BARS: BARS,
     refresh: function (force) { return refreshAll(force !== false); },
     isFresh: isFresh,
+    isSymFresh: function (sym, maxAgeMs) {
+      var q = Q[key(sym)];
+      return !!(q && q.px > 0 && now() - q.at < (maxAgeMs || 120000));
+    },
     sync: sync,
     status: function () { return { okAt: okAt, ok: okCount, total: total, src: lastSrc, err: lastErr, workerDownUntil: workerDownUntil }; },
     active: function () { return okAt > 0 && now() - okAt < FRESH_MS; },
