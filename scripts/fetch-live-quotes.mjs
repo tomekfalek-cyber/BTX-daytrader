@@ -1,8 +1,4 @@
 #!/usr/bin/env node
-/**
- * Server-side quotes for GitHub Pages (no browser CORS).
- * Writes data/live-quotes.json — same-origin for the app.
- */
 import { writeFileSync, mkdirSync } from 'fs';
 
 const MAP = {
@@ -42,4 +38,12 @@ for (const [sym, ysym] of Object.entries(MAP)) {
 out.ok = Object.keys(out.quotes).length > 0;
 mkdirSync('data', { recursive: true });
 writeFileSync('data/live-quotes.json', JSON.stringify(out, null, 2));
-console.log('wrote', Object.keys(out.quotes).length, 'quotes');
+const embed = `/**
+ * AUTO-GENERATED live quotes — Pages deploy kopiuje tylko *.js (nie data/)
+ */
+(function (g) {
+  g.__BTX_EMBED_QUOTES__ = ${JSON.stringify(out)};
+})(typeof window !== 'undefined' ? window : globalThis);
+`;
+writeFileSync('btx-live-quotes-embed.js', embed);
+console.log('wrote json + embed', Object.keys(out.quotes).length);
