@@ -1,11 +1,13 @@
 name: Live quotes for Pages
 on:
   schedule:
-    - cron: '*/10 * * * *'
+    - cron: '*/5 * * * *'
   workflow_dispatch:
   push:
+    branches: [main]
     paths:
       - 'scripts/fetch-live-quotes.mjs'
+      - 'data/live-quotes.json'
 jobs:
   quotes:
     runs-on: ubuntu-latest
@@ -16,7 +18,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - name: Fetch Yahoo quotes
+      - name: Fetch Yahoo quotes (server-side)
         run: node scripts/fetch-live-quotes.mjs
       - name: Commit data/live-quotes.json
         run: |
