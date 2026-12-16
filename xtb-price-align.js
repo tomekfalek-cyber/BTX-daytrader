@@ -192,10 +192,27 @@
     } catch (e3) {}
   }
 
-  function forceSeedOnly(sym, cfg) {
+  function rtPx(sym) {
     try {
+      var k = sym === 'SIE' ? 'SIE.DE' : sym;
+      var q = global.BTX_RT && global.BTX_RT.Q && (global.BTX_RT.Q[k] || global.BTX_RT.Q[sym]);
+      if (q && q.px > 0 && now() - (q.at || 0) < 10 * 60 * 1000) return q.px;
+    } catch (e) {}
+    return 0;
+  }
+
+  function forceSeedOnly(sym, cfg) {
+    /* NIGDY nie wstawiaj seeda, gdy RT ma świeżą cenę tego symbolu. */
+    try {
+      var live = rtPx(sym);
+      if (live && sane(sym, live)) {
+        applyPrice(sym, live, 'EUR', 'rt-protect');
+        return;
+      }
+      var p = prices[sym];
+      if (p && p.live && p.px > 0 && now() - p.at < 45 * 60 * 1000) return;
       (global.SYMBOLS || []).forEach(function (m) {
-        if (m.s === sym) m.b = cfg.seed;
+        if (m.s === sym || (sym === 'SIE.DE' && m.s === 'SIE')) m.b = cfg.seed;
       });
       var ST = global.ST;
       if (ST && ST.series && ST.series[sym] && ST.series[sym].length) {
@@ -223,13 +240,66 @@
     }
   }
 
-  async function refreshAll() {
-    if (global.BTX_RT && global.BTX_RT.isFresh && global.BTX_RT.isFresh(150000)) return; // BTX_RT jest autorytatywnym źródłem cen/świec
+  function euRtAllFresh(maxAge) {
+    maxAge = maxAge || 120000;
     var syms = ['ASML', 'SAP', 'SIE.DE'];
     for (var i = 0; i < syms.length; i++) {
-      try { await refreshOne(syms[i]); } catch (e) {}
-      await new Promise(function (res) { setTimeout(res, 2000); });
+      var px = rtPx(syms[i]);
+      if (!(px > 0)) return false;
+      try {
+        var k = syms[i];
+        var q = global.BTX_RT.Q[k];
+        if (!q || now() - (q.at || 0) > maxAge) return false;
+      } catch (e) { return false; }
     }
+    return true;
+  }
+
+  function pushEuFromRtToSeries() {
+    /* Wymusza widok tabeli: ST.series z RT (renderMkt czyta ostatnie c). */
+    var ST = global.ST; if (!ST) return;
+    ST.series = ST.series || {};
+    ['ASML', 'SAP', 'SIE.DE', 'SIE'].forEach(function (sym) {
+      var px = rtPx(sym);
+      if (!(px > 0)) {
+        var p = prices[sym] || prices[sym === 'SIE' ? 'SIE.DE' : sym];
+        if (p && p.live && p.px > 0) px = p.px; else return;
+      }
+      var a = ST.series[sym];
+      if (!a || !a.length) {
+        ST.series[sym] = [{ t: now(), o: px, h: px, l: px, c: px, v: 0, live: true }];
+      } else {
+        var last = a[a.length - 1];
+        last.c = px; last.h = Math.max(last.h || px, px); last.l = Math.min(last.l || px, px); last.live = true;
+      }
+      try {
+        (global.SYMBOLS || []).forEach(function (m) {
+          if (m.s === sym || (sym === 'SIE.DE' && m.s === 'SIE')) m.b = px;
+        });
+      } catch (e1) {}
+    });
+  }
+
+  async function refreshAll() {
+    // Globalne BTX_RT.isFresh() kłamało: US świeże → pomijano EU (ASML/SAP/SIE zostawały na seedzie).
+    if (euRtAllFresh(120000)) {
+      pushEuFromRtToSeries();
+      try { if (typeof global.render === 'function') global.render(); } catch (e0) {}
+      badge();
+      return;
+    }
+    var syms = ['ASML', 'SAP', 'SIE.DE'];
+    for (var i = 0; i < syms.length; i++) {
+      // najpierw RT tego symbolu
+      var rpx = rtPx(syms[i]);
+      if (rpx > 0) {
+        applyPrice(syms[i], rpx, 'EUR', 'rt');
+        continue;
+      }
+      try { await refreshOne(syms[i]); } catch (e) {}
+      await new Promise(function (res) { setTimeout(res, 1200); });
+    }
+    pushEuFromRtToSeries();
     try {
       if (global.BTX_PRICE_GUARD && global.BTX_PRICE_GUARD.resync) global.BTX_PRICE_GUARD.resync();
     } catch (eR) {}
@@ -241,6 +311,10 @@
     if (typeof global.last !== 'function') return;
     var prev = global.last;
     global.last = function (s) {
+      var rpx = rtPx(s);
+      if (rpx > 0) {
+        return { t: now(), o: rpx, h: rpx, l: rpx, c: rpx, v: 0, live: true, src: 'rt' };
+      }
       var bar = prev.apply(this, arguments);
       var p = prices[s] || prices[s === 'SIE' ? 'SIE.DE' : s];
       if (p && p.live && p.px > 0 && now() - p.at < 25 * 60 * 1000) {
@@ -249,6 +323,7 @@
           c: p.px, h: Math.max(bar.h || p.px, p.px), l: Math.min(bar.l || p.px, p.px), live: true
         });
       }
+      // nie podstawiaj seeda gdy bar wygląda sensownie
       if (EU_MAP[s] && bar && !sane(s, bar.c)) {
         var seed = EU_MAP[s].seed;
         return Object.assign({}, bar, { c: seed, o: seed, h: seed, l: seed, live: false, stale: true });
@@ -341,7 +416,7 @@
     forceSeeds(); // raz na start (respektuje LIVE)
     install();
     setTimeout(refreshAll, 1500);
-    setInterval(function () { if (!document.hidden) refreshAll(); }, 90 * 1000);
+    setInterval(function () { if (!document.hidden) refreshAll(); }, 20 * 1000);
     setInterval(install, 4000);
     // delikatna synchronizacja m.b z LIVE — bez nadpisywania seedem
     setInterval(function () { try { forceSeeds(); } catch (e) {} }, 15000);
