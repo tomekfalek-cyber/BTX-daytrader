@@ -16,9 +16,9 @@
     AAPL:    { td: 'AAPL',   exchange: 'NASDAQ', yahoo: 'AAPL',     ccy: 'USD', mkt: 'US', min: 120,   max: 450,  seed: 230,   dig: 2 },
     QQQ:     { td: 'QQQ',    exchange: 'NASDAQ', yahoo: 'QQQ',      ccy: 'USD', mkt: 'US', min: 300,   max: 800,  seed: 666,   dig: 2 },
     SPY:     { td: 'SPY',    exchange: 'NYSE',   yahoo: 'SPY',      ccy: 'USD', mkt: 'US', min: 400,   max: 900,  seed: 739,   dig: 2 },
-    ASML:    { td: 'ASML',   mic: 'XAMS',        yahoo: 'ASML.AS',  ccy: 'EUR', mkt: 'EU', min: 1000,  max: 2000, seed: 1226,  dig: 2 },
-    SAP:     { td: 'SAP',    mic: 'XETR',        yahoo: 'SAP.DE',   ccy: 'EUR', mkt: 'EU', min: 150,   max: 280,  seed: 187.5,   dig: 2 },
-    'SIE.DE':{ td: 'SIE',    mic: 'XETR',        yahoo: 'SIE.DE',   ccy: 'EUR', mkt: 'EU', min: 220,   max: 320,  seed: 265,   dig: 2 },
+    ASML:    { td: 'ASML',   mic: 'XAMS',        yahoo: 'ASML.AS',  ccy: 'EUR', mkt: 'EU', min: 1000,  max: 2000, seed: 1238.2,  dig: 2 },
+    SAP:     { td: 'SAP',    mic: 'XETR',        yahoo: 'SAP.DE',   ccy: 'EUR', mkt: 'EU', min: 150,   max: 280,  seed: 180.36,   dig: 2 },
+    'SIE.DE':{ td: 'SIE',    mic: 'XETR',        yahoo: 'SIE.DE',   ccy: 'EUR', mkt: 'EU', min: 220,   max: 320,  seed: 248.05,   dig: 2 },
     EURUSD:  { td: 'EUR/USD',                  yahoo: 'EURUSD=X', ccy: 'USD', mkt: 'FX', min: 0.90,  max: 1.30, seed: 1.084, dig: 5 },
     GBPUSD:  { td: 'GBP/USD',                  yahoo: 'GBPUSD=X', ccy: 'USD', mkt: 'FX', min: 1.05,  max: 1.50, seed: 1.298, dig: 5 },
     USDJPY:  { td: 'USD/JPY',                  yahoo: 'USDJPY=X', ccy: 'JPY', mkt: 'FX', min: 100,   max: 180,  seed: 160.4, dig: 3 }
