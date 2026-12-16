@@ -406,9 +406,36 @@
     pull: refreshForScan
   };
 
-  if (document.readyState === 'loading') {
-    document.addEventListener('DOMContentLoaded', function () { setTimeout(boot, 800); });
-  } else {
-    setTimeout(boot, 800);
+  // NATYCHMIAST — nie czekaj 800ms (pierwszy render inaczej pokazuje seedy)
+  try {
+    if (typeof loadEmbed === 'function') {
+      loadEmbed();
+      reapplyAll();
+    }
+  } catch (eImm) {}
+
+  function whenReady(fn) {
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', fn);
+    else fn();
   }
+  whenReady(function () {
+    boot();
+    // agresywnie co 2s dopóki ST nie gotowe
+    var n = 0;
+    var tIv = setInterval(function () {
+      n++;
+      try {
+        loadEmbed();
+        reapplyAll();
+        installLast();
+        installNextBar();
+        installRender();
+        installCycle();
+        if (global.ST && global.ST.series && typeof global.render === 'function') {
+          global.render();
+        }
+      } catch (e) {}
+      if (n > 15) clearInterval(tIv);
+    }, 2000);
+  });
 })(typeof window !== 'undefined' ? window : globalThis);
