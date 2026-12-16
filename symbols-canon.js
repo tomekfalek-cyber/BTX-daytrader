@@ -13,9 +13,9 @@
     { s: 'AAPL', n: 'Apple', t: 'Akcja', b: 352, v: 0.0014, mkt: 'US', ccy: 'USD', xtb: 'AAPL.US', td: 'AAPL' },
     { s: 'QQQ', n: 'Nasdaq 100 ETF', t: 'ETF', b: 660, v: 0.0012, mkt: 'US', ccy: 'USD', xtb: 'QQQ.US', td: 'QQQ' },
     { s: 'SPY', n: 'S&P 500 ETF', t: 'ETF', b: 735, v: 0.0009, mkt: 'US', ccy: 'USD', xtb: 'SPY.US', td: 'SPY' },
-    { s: 'ASML', n: 'ASML Holding', t: 'Akcja', b: 1215, v: 0.0018, mkt: 'EU', ccy: 'EUR', xtb: 'ASML.NL', td: 'ASML', tdMic: 'XAMS' },
-    { s: 'SAP', n: 'SAP SE', t: 'Akcja', b: 188, v: 0.0015, mkt: 'EU', ccy: 'EUR', xtb: 'SAP.DE', td: 'SAP', tdMic: 'XETR' },
-    { s: 'SIE.DE', n: 'Siemens', t: 'Akcja', b: 264, v: 0.0014, mkt: 'EU', ccy: 'EUR', xtb: 'SIE.DE', td: 'SIE', tdMic: 'XETR' },
+    { s: 'ASML', n: 'ASML Holding', t: 'Akcja', b: 1238.2, v: 0.0018, mkt: 'EU', ccy: 'EUR', xtb: 'ASML.NL', td: 'ASML', tdMic: 'XAMS' },
+    { s: 'SAP', n: 'SAP SE', t: 'Akcja', b: 180.36, v: 0.0015, mkt: 'EU', ccy: 'EUR', xtb: 'SAP.DE', td: 'SAP', tdMic: 'XETR' },
+    { s: 'SIE.DE', n: 'Siemens', t: 'Akcja', b: 248.05, v: 0.0014, mkt: 'EU', ccy: 'EUR', xtb: 'SIE.DE', td: 'SIE', tdMic: 'XETR' },
     { s: 'EURUSD', n: 'EUR/USD', t: 'FX', b: 1.08, v: 0.00035, mkt: 'FX', ccy: 'USD', xtb: 'EURUSD', td: 'EUR/USD' },
     { s: 'GBPUSD', n: 'GBP/USD', t: 'FX', b: 1.27, v: 0.0004, mkt: 'FX', ccy: 'USD', xtb: 'GBPUSD', td: 'GBP/USD' },
     { s: 'USDJPY', n: 'USD/JPY', t: 'FX', b: 150, v: 0.0004, mkt: 'FX', ccy: 'JPY', xtb: 'USDJPY', td: 'USD/JPY' }
