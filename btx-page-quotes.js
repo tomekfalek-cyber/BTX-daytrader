@@ -226,12 +226,30 @@
     return n;
   }
 
+  function loadEmbed() {
+    try {
+      var pack = global.__BTX_EMBED_QUOTES__;
+      if (!pack || !pack.quotes) return 0;
+      var n = 0;
+      Object.keys(pack.quotes).forEach(function (sym) {
+        var q = pack.quotes[sym];
+        if (q && q.px > 0) {
+          commitSym(sym, +q.px, q.ccy || '', 'embed', q.ts || pack.at);
+          n++;
+        }
+      });
+      if (n > 0) lastPackAt = pack.at || now();
+      return n;
+    } catch (e) { return 0; }
+  }
+
   /** Pełne odświeżenie przed/po skanie */
   async function refreshForScan() {
     if (busy) return Object.keys(PX).length;
     busy = true;
     var total = 0;
     try {
+      total += loadEmbed();
       total += await loadJsonFile();
       var w = await loadWorker();
       total += w;
@@ -330,6 +348,9 @@
   function boot() {
     installLast();
     installCycle();
+    loadEmbed();
+    reapplyAll();
+    try { if (typeof global.render === 'function') global.render(); } catch (e0) {}
     refreshForScan().then(function () {
       reapplyAll();
       try { if (typeof global.render === 'function') global.render(); } catch (e) {}
