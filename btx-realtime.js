@@ -49,7 +49,7 @@
   var workerDownUntil = 0, proxyI = 0;
   var lastRender = 0, seenN = -1, hookN = -1, lastHookAt = 0;
   var baseLast = null, baseNextBar = null;
-  var started = false;
+  var started = false, startedAt = 0;
 
   function now() { return Date.now(); }
   function key(s) { return s === 'SIE' ? 'SIE.DE' : s; }
@@ -70,9 +70,15 @@
     return out;
   }
 
+  // Domyślny adres Workera (wdrożenie jednym kliknięciem z folderu worker-quotes/): aplikacja sama go próbuje,
+  // więc po wdrożeniu nic nie trzeba wpisywać. Gdy Worker nie istnieje, jest odkładany na 5 min i używamy Yahoo bezpośrednio.
+  var DEFAULT_WORKER = 'https://btx-quotes.tomek-falek.workers.dev';
+  var DEPLOY_URL = 'https://deploy.workers.cloudflare.com/?url=https://github.com/tomekfalek-cyber/BTX-daytrader/tree/main/worker-quotes';
+  var DIAG = { worker: '', direct: '', proxy: '' };   // ostatni błąd każdego źródła (do czerwonego baneru)
+
   function workerBase() {
     var u = String(CFGv('workerUrl') || '').trim().replace(/\/+$/, '');
-    return /^https?:\/\//i.test(u) ? u : '';
+    return /^https?:\/\//i.test(u) ? u : DEFAULT_WORKER;
   }
 
   function intervalMs() {
@@ -82,18 +88,18 @@
   }
 
   /* ───────────── sieć ───────────── */
-  async function fetchJson(url, ms) {
+  async function fetchJson(url, ms, tag) {
     if (typeof fetch !== 'function') return null;
     var ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
     var t = ctrl ? setTimeout(function () { try { ctrl.abort(); } catch (e) {} }, ms || 7000) : null;
     try {
       var r = await fetch(url, { mode: 'cors', credentials: 'omit', cache: 'no-store', signal: ctrl ? ctrl.signal : undefined, headers: { Accept: 'application/json,text/plain,*/*' } });
-      if (!r || !r.ok) { lastErr = 'HTTP ' + (r && r.status); return null; }
+      if (!r || !r.ok) { lastErr = 'HTTP ' + (r && r.status); if (tag) DIAG[tag] = lastErr; return null; }
       var txt = await r.text();
       var j = JSON.parse(txt);
       if (j && typeof j.contents === 'string') { try { j = JSON.parse(j.contents); } catch (e1) { return null; } }
       return j;
-    } catch (e) { lastErr = (e && e.message) || String(e); return null; }
+    } catch (e) { lastErr = (e && e.message) || String(e); if (tag) DIAG[tag] = lastErr; return null; }
     finally { if (t) clearTimeout(t); }
   }
 
@@ -139,7 +145,8 @@
     var range = HIST[sym] ? '1d' : '5d';
     var urls = yahooUrls(ys, range);
     for (var i = 0; i < urls.length; i++) {
-      var d = parseYahoo(await fetchJson(urls[i].u, 7000));
+      var d = parseYahoo(await fetchJson(urls[i].u, 7000, urls[i].src === 'yahoo' ? 'direct' : 'proxy'));
+      if (!d && urls[i].src === 'yahoo' && !DIAG.direct) DIAG.direct = 'brak danych';
       if (d) {
         d.src = urls[i].src;
         if (urls[i].src === 'yahoo-proxy') proxyI = (proxyI + 1) % 3;
@@ -155,8 +162,9 @@
     if (!base || now() < workerDownUntil) return null;
     var ys = syms.map(function (s) { return YMAP[s]; });
     var needHist = syms.some(function (s) { return !HIST[s]; });
-    var j = await fetchJson(base + '/quotes?symbols=' + encodeURIComponent(ys.join(',')) + '&range=' + (needHist ? '5d' : '1d'), 9000);
-    if (!j || !j.quotes) { workerDownUntil = now() + 5 * 60 * 1000; return null; }
+    var j = await fetchJson(base + '/quotes?symbols=' + encodeURIComponent(ys.join(',')) + '&range=' + (needHist ? '5d' : '1d'), 9000, 'worker');
+    if (!j || !j.quotes) { workerDownUntil = now() + 5 * 60 * 1000; if (!DIAG.worker) DIAG.worker = 'nie odpowiada'; return null; }
+    DIAG.worker = '';
     var out = {};
     syms.forEach(function (s) {
       var q = j.quotes[YMAP[s]];
@@ -303,7 +311,7 @@
         await Promise.all(rest.map(async function (s) {
           var d = null;
           try { d = await fromYahoo(s); } catch (e) { d = null; }
-          if (d && applyQuote(s, d)) { ok++; applied.push(s); lastSrc = d.src; }
+          if (d && applyQuote(s, d)) { ok++; applied.push(s); lastSrc = d.src; DIAG[d.src === 'yahoo' ? 'direct' : 'proxy'] = ''; }
           else fail++;
         }));
         if (ok > 0) { okAt = now(); commit(applied); redraw(false); }
@@ -384,7 +392,49 @@
       }
       var iv = document.hidden ? Math.max(intervalMs(), HIDDEN_MS) : intervalMs();
       if (!busy && now() - lastTry >= iv) refreshAll(false);
+      banner();
     } catch (e) {}
+  }
+
+
+  // Czerwony baner na górze: gdy ceny NIE są na żywo, użytkownik ma to widzieć od razu (a nie tylko w małej plakietce).
+  function humanErr(e) {
+    e = String(e || '');
+    if (!e) return 'brak odpowiedzi';
+    if (/failed to fetch|networkerror|load failed|cors/i.test(e)) return 'zablokowane przez przeglądarkę (CORS/sieć)';
+    if (/abort/i.test(e)) return 'przekroczono czas';
+    return e;
+  }
+  function bannerState() {
+    var t = now();
+    if (!startedAt || t - startedAt < 15000) return null;            // rozruch
+    var list = symList(), fresh = 0;
+    list.forEach(function (s) { var q = Q[s]; if (q && t - q.at < 3 * 60 * 1000) fresh++; });
+    if (list.length && fresh >= Math.ceil(list.length * 0.5)) return null;
+    return { fresh: fresh, total: list.length };
+  }
+  function banner() {
+    try {
+      if (typeof document === 'undefined' || !document.body) return null;
+      var st = bannerState();
+      var el = document.getElementById('btx-rt-banner');
+      if (!st) { if (el) el.style.display = 'none'; return null; }
+      if (!el) {
+        el = document.createElement('div');
+        el.id = 'btx-rt-banner';
+        el.style.cssText = 'position:fixed;top:0;left:0;right:0;z-index:99999;padding:8px 14px;background:#b91c1c;color:#fff;font:600 13px/1.4 Inter,system-ui,sans-serif;text-align:center;box-shadow:0 2px 10px rgba(0,0,0,.5)';
+        document.body.appendChild(el);
+      }
+      var why = [];
+      if (DIAG.worker) why.push('Worker: ' + humanErr(DIAG.worker));
+      if (DIAG.direct) why.push('Yahoo bezpośrednio: ' + humanErr(DIAG.direct));
+      if (DIAG.proxy) why.push('proxy: ' + humanErr(DIAG.proxy));
+      var msg = '⚠ CENY NIE SĄ NA ŻYWO (' + st.fresh + '/' + st.total + ' symboli świeżych) — wykresy są nieaktualne, a bot nie otworzy nowych pozycji.';
+      el.innerHTML = msg + (why.length ? '<div style="font-weight:400;font-size:12px;opacity:.95">' + why.join(' · ') + '</div>' : '') +
+        '<div style="font-weight:400;font-size:12px">Naprawa: <a href="' + DEPLOY_URL + '" target="_blank" rel="noopener" style="color:#fde68a;font-weight:700">wdróż Worker jednym kliknięciem</a> (nazwa „btx-quotes”) — albo wpisz jego adres w Ustawienia → Worker URL.</div>';
+      el.style.display = 'block';
+      return st;
+    } catch (e) { return null; }
   }
 
   function badge() {
@@ -413,7 +463,7 @@
   }
 
   function start() {
-    if (started) return; started = true;
+    if (started) return; started = true; startedAt = now();
     install(); hookCycle();
     refreshAll(true);
     setInterval(loop, 1000);
@@ -431,7 +481,7 @@
     sync: sync,
     status: function () { return { okAt: okAt, ok: okCount, total: total, src: lastSrc, err: lastErr, workerDownUntil: workerDownUntil }; },
     active: function () { return okAt > 0 && now() - okAt < FRESH_MS; },
-    _parseYahoo: parseYahoo, _applyQuote: applyQuote, _commit: commit, _install: install, _hookCycle: hookCycle
+    _start: start, _banner: banner, _diag: DIAG, _humanErr: humanErr, _parseYahoo: parseYahoo, _applyQuote: applyQuote, _commit: commit, _install: install, _hookCycle: hookCycle
   };
 
   // start po inicjalizacji pozostałych modułów (price-guard/live-truth instalują się po ~400 ms; strategy-pro ~24 s)

@@ -28,7 +28,9 @@ function makeEnv({ T = Date.UTC(2026, 11, 2, 15, 3, 20), responder } = {}) {
     __T: T, console, setTimeout: (f) => 0, setInterval: () => 0, clearTimeout() {},
     CFG: {}, SYMBOLS: [{ s: 'NVDA', b: 140 }, { s: 'ASML', b: 1215 }, { s: 'EURUSD', b: 1.08 }],
     ST: { series: {}, n: 0, pos: {}, liveSource: {} },
-    document: { readyState: 'complete', hidden: false, body: null, addEventListener() {} },
+    document: (() => { const els = {}; return { readyState: 'complete', hidden: false, addEventListener() {}, els,
+      body: { appendChild(e) { els[e.id] = e; } }, getElementById: id => els[id] || null,
+      createElement: () => ({ style: {}, innerHTML: '', title: '', id: '' }) }; })(),
     renders: 0,
   };
   sb.Date = class extends Date { constructor(...a) { if (a.length) super(...a); else super(sb.__T); } static now() { return sb.__T; } };
@@ -192,4 +194,48 @@ test('worker-quotes.js: walidacja symboli, CORS i format odpowiedzi zgodny z btx
     const pre = await mod.default.fetch(new Request('https://w/quotes', { method: 'OPTIONS' }));
     assert.equal(pre.status, 204);
   } finally { globalThis.fetch = realFetch; }
+});
+
+
+test('RT: bez ustawień aplikacja próbuje domyślnego Workera btx-quotes, a gdy go nie ma — działa dalej na Yahoo', async () => {
+  const e = makeEnv({ responder: okResponder() });
+  await e.rt.refresh(true);
+  assert.ok(e.calls.some(u => u.startsWith('https://btx-quotes.tomek-falek.workers.dev/quotes')), 'domyślny Worker został wypróbowany');
+  assert.equal(e.rt.Q.NVDA.src, 'yahoo', 'brak Workera nie psuje cen');
+});
+
+test('RT: gdy ceny nie są na żywo, pokazuje się czerwony baner z diagnozą i linkiem do wdrożenia Workera; znika po przywróceniu danych', async () => {
+  const e = makeEnv({ responder: () => null });
+  e.rt._start();                                   // rozruch (w produkcji robi to timer po 3 s)
+  await e.rt.refresh(true);
+  assert.equal(e.rt._banner(), null, 'w pierwszych 15 s trwa rozruch — bez alarmu');
+  e.at(e.sb.__T + 20000);
+  const st = e.rt._banner();
+  assert.ok(st && st.fresh === 0, 'baner aktywny, 0 świeżych symboli');
+  const el = e.sb.document.getElementById('btx-rt-banner');
+  assert.ok(el && el.style.display === 'block');
+  assert.match(el.innerHTML, /CENY NIE SĄ NA ŻYWO/);
+  assert.match(el.innerHTML, /deploy\.workers\.cloudflare\.com/, 'link do wdrożenia Workera');
+  assert.match(el.innerHTML, /Worker:/, 'diagnoza źródeł');
+  // dane wracają
+  e.sb.fetch = async (u) => ({ ok: true, status: 200, text: async () => JSON.stringify(okResponder()(String(u), e.sb)) });
+  await e.rt.refresh(true);
+  assert.equal(e.rt._banner(), null);
+  assert.equal(e.sb.document.getElementById('btx-rt-banner').style.display, 'none', 'baner schowany po powrocie danych');
+});
+
+test('RT: błąd sieci/CORS jest tłumaczony na zrozumiały komunikat', () => {
+  const e = makeEnv({ responder: () => null });
+  assert.match(e.rt._humanErr('Failed to fetch'), /CORS/);
+  assert.match(e.rt._humanErr('The operation was aborted'), /czas/);
+  assert.equal(e.rt._humanErr('HTTP 403'), 'HTTP 403');
+});
+
+test('worker-quotes/index.js (wdrożenie jednym kliknięciem) jest identyczny z worker-quotes.js i ma wrangler.toml', () => {
+  const a = readFileSync(join(ROOT, 'worker-quotes.js'), 'utf8');
+  const b = readFileSync(join(ROOT, 'worker-quotes', 'index.js'), 'utf8');
+  assert.equal(a, b, 'kopie muszą być identyczne (zmieniaj oba pliki naraz)');
+  const toml = readFileSync(join(ROOT, 'worker-quotes', 'wrangler.toml'), 'utf8');
+  assert.match(toml, /name = "btx-quotes"/);
+  assert.match(toml, /main = "index\.js"/);
 });

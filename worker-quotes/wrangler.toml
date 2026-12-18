@@ -1,0 +1,6 @@
+# Wdrożenie jednym kliknięciem: https://deploy.workers.cloudflare.com/?url=https://github.com/tomekfalek-cyber/BTX-daytrader/tree/main/worker-quotes
+# Po wdrożeniu Worker odpowiada pod https://btx-quotes.<twoja-subdomena>.workers.dev (aplikacja domyślnie próbuje btx-quotes.tomek-falek.workers.dev).
+name = "btx-quotes"
+main = "index.js"
+compatibility_date = "2024-11-01"
+workers_dev = true

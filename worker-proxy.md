@@ -25,3 +25,14 @@ Ustawienia → Worker URL: `https://btx-proxy.<subdomena>.workers.dev` → Test 
 i świece 5m z Yahoo (po stronie serwera, z CORS). Wdrożenie: Cloudflare → Workers → Create → wklej plik → Deploy,
 potem w aplikacji Ustawienia → Worker URL. `btx-realtime.js` użyje go jako pierwszego źródła (jedno zapytanie na wszystkie symbole);
 gdy Worker nie odpowiada, wraca do Yahoo bezpośrednio, a potem przez publiczne proxy.
+
+
+### Wdrożenie jednym kliknięciem (zalecane — bez tego ceny z przeglądarki bywają blokowane)
+1. Otwórz: https://deploy.workers.cloudflare.com/?url=https://github.com/tomekfalek-cyber/BTX-daytrader/tree/main/worker-quotes
+2. Zaloguj się do Cloudflare, zostaw nazwę `btx-quotes`, kliknij Deploy.
+3. Aplikacja domyślnie próbuje `https://btx-quotes.tomek-falek.workers.dev` — jeśli Twoja subdomena workers.dev jest inna,
+   wpisz adres Workera w Ustawienia → Worker URL.
+4. Test: otwórz `https://<adres>/quotes?symbols=NVDA,EURUSD=X` — powinien zwrócić JSON z cenami.
+
+Folder `worker-quotes/` zawiera kopię `worker-quotes.js` (plik `index.js`) + `wrangler.toml`; zmieniaj oba pliki naraz (pilnuje tego test).
+Gdy ceny nie są na żywo, na górze aplikacji pojawia się czerwony baner z przyczyną (Worker / Yahoo bezpośrednio / proxy).

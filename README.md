@@ -39,6 +39,7 @@ Wartości efektywne po starcie ustawia `btx-canon.js` (CANON: `tpR: 2`, `maxDayT
 - Skan nie dokleja już syntetycznych świec, gdy RT ma dane. Bez danych RT aplikacja działa jak wcześniej.
 - Plakietka u dołu po lewej: `● RT 13/13 · źródło · godzina` (najechanie myszą pokazuje wiek ceny każdego symbolu). Opcjonalnie `CFG.rtSec` (3–120 s).
 - Zalecany Worker `worker-quotes.js` (patrz `worker-proxy.md`) — bez niego przeglądarka musi trafić w Yahoo bezpośrednio albo przez publiczne proxy.
+- Gdy ceny NIE są na żywo (mniej niż połowa symboli świeża >3 min), na górze pojawia się czerwony baner z przyczyną i linkiem do wdrożenia Workera; bot wtedy nie otwiera nowych pozycji.
 - To notowania giełdowe z Yahoo, nie feed CFD z XTB: różnica kilku groszy/pipsów (spread, marża CFD) jest normalna.
 
 ## Bezpieczeństwo
