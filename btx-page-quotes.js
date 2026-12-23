@@ -34,6 +34,17 @@
     EURUSD: { s: 'EUR/USD' }, GBPUSD: { s: 'GBP/USD' }, USDJPY: { s: 'USD/JPY' }
   };
 
+  // CZAS DANYCH, nie czas odczytu: dane z pliku/embed mają wiek = moment wygenerowania (j.at), a nie "teraz".
+  // Wcześniej każde notowanie dostawało at: now(), więc kilkugodzinny plik z GitHub Actions wyglądał dla bota jak LIVE.
+  var MAX_AGE_MS = 10 * 60 * 1000;
+  function rtFresh() {
+    try { return !!(global.BTX_RT && global.BTX_RT.isFresh && global.BTX_RT.isFresh(150000)); } catch (e) { return false; }
+  }
+  // Świeże = wygenerowane w ciągu ostatnich 10 min. Dane z PRZYSZŁOŚCI względem zegara (>5 min) są niepoprawne, nie świeże.
+  function isFreshAt(at) { var age = now() - at; return age >= -5 * 60 * 1000 && age <= MAX_AGE_MS; }
+  // true, gdy w magazynie jest już NOWSZE notowanie (nie nadpisuj świeższych starszymi)
+  function newer(cur, at) { return !!(cur && cur.at > at); }
+
   var PX = {}; // sym -> { px, ccy, src, at, ts }
   var busy = false;
   var lastPackAt = 0;
@@ -66,12 +77,17 @@
     } catch (e) { return ''; }
   }
 
-  function commitSym(sym, px, ccy, src, ts) {
+  function commitSym(sym, px, ccy, src, ts, at) {
     if (!(px > 0)) return;
     sym = key(sym);
     var t = ts || now();
-    PX[sym] = { px: px, ccy: ccy || '', src: src || 'live', at: now(), ts: t };
+    at = at || now();
+    PX[sym] = { px: px, ccy: ccy || '', src: src || 'live', at: at, ts: t };
     if (sym === 'SIE.DE') PX.SIE = PX[sym];
+    // Dane starsze niż 10 min NIE są LIVE: zostają tylko w PX (do plakietki), nie trafiają do serii, bramek ani liveSource.
+    if (!isFreshAt(at)) return;
+    // Gdy btx-realtime.js ma świeże ceny z sieci, plik/embed/Twelve nie mają prawa ich zastępować.
+    if (rtFresh() && (src === 'page-json' || src === 'embed' || src === 'twelve')) return;
 
     var ST = global.ST;
     if (ST) {
@@ -97,8 +113,8 @@
         }
       }
       if (sym === 'SIE.DE') ST.series.SIE = ST.series[sym];
-      ST.liveSource[sym] = now();
-      if (sym === 'SIE.DE') ST.liveSource.SIE = now();
+      ST.liveSource[sym] = at;
+      if (sym === 'SIE.DE') ST.liveSource.SIE = at;
       try { if (ST.pos && ST.pos[sym]) ST.pos[sym].cp = px; } catch (eP) {}
       try { if (sym === 'SIE.DE' && ST.pos && ST.pos.SIE) ST.pos.SIE.cp = px; } catch (eP2) {}
     }
@@ -113,23 +129,23 @@
     } catch (eS) {}
 
     try {
-      if (global.BTX_RT && global.BTX_RT.Q) {
-        global.BTX_RT.Q[sym] = { px: px, ts: t, at: now(), src: src, ccy: ccy || '' };
+      if (global.BTX_RT && global.BTX_RT.Q && !newer(global.BTX_RT.Q[sym], at)) {
+        global.BTX_RT.Q[sym] = { px: px, ts: t, at: at, src: src, ccy: ccy || '' };
         if (sym === 'SIE.DE') global.BTX_RT.Q.SIE = global.BTX_RT.Q[sym];
       }
     } catch (eR) {}
 
     [global.BTX_ALL_QUOTES, global.BTX_LIVE_TRUTH].forEach(function (mod) {
       try {
-        if (!mod || !mod.Q) return;
-        mod.Q[sym] = { px: px, ccy: ccy, src: src, at: now(), live: true, ts: t };
+        if (!mod || !mod.Q || newer(mod.Q[sym], at)) return;
+        mod.Q[sym] = { px: px, ccy: ccy, src: src, at: at, live: true, ts: t };
         if (sym === 'SIE.DE') mod.Q.SIE = mod.Q[sym];
       } catch (eM) {}
     });
 
     try {
-      if (global.BTX_XTB_PRICE && global.BTX_XTB_PRICE.prices) {
-        global.BTX_XTB_PRICE.prices[sym] = { px: px, ccy: ccy || 'EUR', src: src, at: now(), live: true };
+      if (global.BTX_XTB_PRICE && global.BTX_XTB_PRICE.prices && !newer(global.BTX_XTB_PRICE.prices[sym], at)) {
+        global.BTX_XTB_PRICE.prices[sym] = { px: px, ccy: ccy || 'EUR', src: src, at: at, live: true };
         if (sym === 'SIE.DE') global.BTX_XTB_PRICE.prices.SIE = global.BTX_XTB_PRICE.prices[sym];
       }
     } catch (eX) {}
@@ -137,7 +153,7 @@
     try {
       if (global.BTX_LIVE && global.BTX_LIVE.info) {
         global.BTX_LIVE.info[sym] = {
-          ok: true, price: px, barC: px, barT: t, fetchedAt: now(), err: '', src: src, ccy: ccy || ''
+          ok: true, price: px, barC: px, barT: t, fetchedAt: at, err: '', src: src, ccy: ccy || ''
         };
       }
     } catch (eL) {}
@@ -155,7 +171,7 @@
         Object.keys(j.quotes).forEach(function (sym) {
           var q = j.quotes[sym];
           if (q && q.px > 0) {
-            commitSym(sym, +q.px, q.ccy || '', 'page-json', q.ts || j.at);
+            commitSym(sym, +q.px, q.ccy || '', 'page-json', q.ts || j.at, j.at);
             n++;
           }
         });
@@ -234,7 +250,7 @@
       Object.keys(pack.quotes).forEach(function (sym) {
         var q = pack.quotes[sym];
         if (q && q.px > 0) {
-          commitSym(sym, +q.px, q.ccy || '', 'embed', q.ts || pack.at);
+          commitSym(sym, +q.px, q.ccy || '', 'embed', q.ts || pack.at, pack.at);
           n++;
         }
       });
@@ -245,6 +261,7 @@
 
   /** Pełne odświeżenie przed/po skanie */
   async function refreshForScan() {
+    if (rtFresh()) return Object.keys(PX).length;   // btx-realtime.js ma świeże ceny — ten moduł jest tylko zapasowy
     if (busy) return Object.keys(PX).length;
     busy = true;
     var total = 0;
@@ -271,7 +288,7 @@
     Object.keys(PX).forEach(function (sym) {
       if (sym === 'SIE') return;
       var q = PX[sym];
-      if (q && q.px > 0) commitSym(sym, q.px, q.ccy, q.src, q.ts);
+      if (q && q.px > 0) commitSym(sym, q.px, q.ccy, q.src, q.ts, q.at);   // zachowaj ORYGINALNY czas danych (wcześniej każdy reapply odmładzał stare ceny)
     });
   }
 
@@ -299,6 +316,7 @@
     if (typeof global.nextBar !== 'function' || global.nextBar.__pageQuotesV2) return;
     var prev = global.nextBar;
     global.nextBar = function (m, prevBar) {
+      if (rtFresh()) return prev.apply(this, arguments);
       var k = m && key(m.s);
       var q = k && PX[k];
       if (q && q.px > 0) {
@@ -326,6 +344,7 @@
     var prev = global.cycle;
     global.cycle = function () {
       var ctx = this, args = arguments;
+      if (rtFresh()) return prev.apply(ctx, args);   // RT: skan synchroniczny, bez dodatkowego odświeżania z pliku
       var run = function () {
         var r;
         try { r = prev.apply(ctx, args); } catch (e) { throw e; }
@@ -363,7 +382,7 @@
     global.last = function (s) {
       var k = key(s);
       var q = PX[k];
-      if (q && q.px > 0 && now() - q.at < 15 * 60 * 1000) {
+      if (!rtFresh() && q && q.px > 0 && isFreshAt(q.at)) {
         return { t: q.ts || q.at, o: q.px, h: q.px, l: q.px, c: q.px, v: 0, live: true, src: q.src };
       }
       return prev.apply(this, arguments);
@@ -403,7 +422,9 @@
     refreshForScan: refreshForScan,
     reapply: reapplyAll,
     PX: PX,
-    pull: refreshForScan
+    pull: refreshForScan,
+    _commit: commitSym,
+    MAX_AGE_MS: MAX_AGE_MS
   };
 
   // NATYCHMIAST — nie czekaj 800ms (pierwszy render inaczej pokazuje seedy)

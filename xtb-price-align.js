@@ -4,6 +4,7 @@
  */
 (function (global) {
   'use strict';
+  if (global.__BTX_XTB_PRICE__) return;   // moduł był ładowany dwa razy (index.html ?v=eu4 i btx-final-polish ?v=truth4) → dwa rozbieżne obiekty prices i podwójne timery
   global.__BTX_XTB_PRICE__ = true;
 
   var EU_MAP = {
@@ -207,7 +208,9 @@
       try {
         var emb = global.__BTX_EMBED_QUOTES__ && global.__BTX_EMBED_QUOTES__.quotes;
         var eq = emb && (emb[sym] || emb[sym === 'SIE' ? 'SIE.DE' : sym]);
-        if (eq && eq.px > 0) { applyPrice(sym, +eq.px, eq.ccy || 'EUR', 'embed-block-seed'); return; }
+        // embed to ceny zapisane w stronie przy deployu — LIVE tylko gdy są świeże (<10 min); starych NIE wolno oznaczać jako LIVE
+        var ep = global.__BTX_EMBED_QUOTES__;
+        if (eq && eq.px > 0 && ep && (now() - (ep.at || 0)) < 10 * 60 * 1000 && (now() - (ep.at || 0)) > -5 * 60 * 1000) { applyPrice(sym, +eq.px, eq.ccy || 'EUR', 'embed-block-seed'); return; }
       } catch (eE) {}
       var live = rtPx(sym);
       if (live && sane(sym, live)) {
