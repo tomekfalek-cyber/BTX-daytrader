@@ -1,6 +1,6 @@
 {
   "ok": true,
-  "at": 1798228946587,
+  "at": 1798242659144,
   "src": "yahoo-actions",
   "quotes": {
     "NVDA": {
@@ -64,14 +64,14 @@
       "ysym": "SIE.DE"
     },
     "EURUSD": {
-      "px": 1.0716,
-      "ts": 1798184950000,
+      "px": 1.0704,
+      "ts": 1798237750000,
       "ccy": "USD",
       "ysym": "EURUSD=X"
     },
     "GBPUSD": {
-      "px": 1.2792,
-      "ts": 1798192268000,
+      "px": 1.2796,
+      "ts": 1798237750000,
       "ccy": "USD",
       "ysym": "GBPUSD=X"
     },
