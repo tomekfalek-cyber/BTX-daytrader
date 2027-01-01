@@ -1,6 +1,6 @@
 {
   "ok": true,
-  "at": 1798805936374,
+  "at": 1798833731314,
   "src": "yahoo-actions",
   "quotes": {
     "NVDA": {
@@ -77,7 +77,7 @@
     },
     "USDJPY": {
       "px": 162.55,
-      "ts": 1798805773000,
+      "ts": 1798833493000,
       "ccy": "JPY",
       "ysym": "USDJPY=X"
     }
